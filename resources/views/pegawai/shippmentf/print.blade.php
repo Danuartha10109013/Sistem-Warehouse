@@ -19,6 +19,7 @@
             .page-break {
                 page-break-before: always;
             }
+	.
         }
 
         body {
@@ -65,7 +66,7 @@
         }
 
         .details .label {
-            width: 20%;
+            width: 60%;
             font-weight: bold;
         }
 
