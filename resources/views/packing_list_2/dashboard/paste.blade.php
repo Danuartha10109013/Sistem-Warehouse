@@ -28,11 +28,11 @@
                 <h5 class="fw-bold mb-0 text-dark">Salin & Tempel Data (Ctrl + V)</h5>
             </div>
             <p class="text-muted mb-3" style="font-size: 13px;">
-                Salin baris data langsung dari Microsoft Excel atau Spreadsheet lalu tempelkan ke area teks di bawah. Pastikan urutan 13 kolom:
+                Salin baris data langsung dari Microsoft Excel atau Spreadsheet lalu tempelkan ke area teks di bawah. Sistem otomatis mendeteksi dan menyesuaikan:
                 <br>
-                <code class="fw-semibold text-primary" style="font-size: 12px;">Code Product &bull; Product Name &bull; <span class="badge bg-success-subtle text-success">Quantity</span> &bull; Unit &bull; <span class="badge bg-success-subtle text-success">Attribute</span> &bull; Storagen Bin &bull; Production &bull; No. SO &bull; <span class="badge bg-success-subtle text-success">Length</span> &bull; Time Scan &bull; Condition &bull; Loc &bull; Ket</code>
+                <code class="fw-semibold text-primary" style="font-size: 12px;">Code &bull; Product Name &bull; <span class="badge bg-success-subtle text-success">Quantity</span> &bull; Unit &bull; <span class="badge bg-success-subtle text-success">Attribute/No Coil</span> &bull; Storagen Bin &bull; Production &bull; No. SO &bull; <span class="badge bg-success-subtle text-success">Length</span> &bull; Time Scan &bull; Condition &bull; Loc &bull; Ket / No Rit</code>
                 <div class="mt-2 text-muted" style="font-size: 11.5px;">
-                    <i class="ti ti-info-circle text-info me-1"></i> Kolom <strong>No. SO / Pengirim</strong>, <strong>Storagen Bin</strong>, dan <strong>Ket</strong> bersifat opsional (boleh kosong saat copas dari Excel).
+                    <i class="ti ti-check text-success me-1"></i> Mendukung gabungan 2 format template Excel (baik format lengkap maupun format ringkas tanpa Storage Bin / Production Date / Time Scan).
                 </div>
             </p>
 

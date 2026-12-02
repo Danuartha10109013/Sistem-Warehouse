@@ -42,8 +42,8 @@ class PackingList2Parser
         while (($columns = fgetcsv($stream, 0, "\t", '"', '\\')) !== false) {
             $lineIndex++;
 
-            // Abaikan baris kosong
-            if (empty($columns) || (count($columns) === 1 && trim($columns[0]) === '')) {
+            // Abaikan baris yang benar-benar kosong
+            if (empty($columns)) {
                 continue;
             }
 
@@ -52,12 +52,27 @@ class PackingList2Parser
                 return trim(mb_convert_encoding($col ?? '', 'UTF-8', 'UTF-8'));
             }, $columns);
 
+            // Periksa apakah baris ini adalah baris jeda kosong dari Excel (misal hanya berisi tab-tab kosong tanpa data teks/angka)
+            $nonEmptyCols = array_filter($trimmedCols, function ($val) {
+                return $val !== '';
+            });
+
+            // Jika seluruh sel di baris ini kosong, atau tidak ada data penting sama sekali -> lewati (skip baris jeda)
+            if (count($nonEmptyCols) === 0) {
+                continue;
+            }
+
             // Deteksi baris header jika ada
             if ($isFirstRow && $this->isHeaderRow($trimmedCols)) {
                 $isFirstRow = false;
                 continue;
             }
             $isFirstRow = false;
+
+            // Lewati jika tidak sengaja meng-copy baris header di tengah jeda
+            if ($this->isHeaderRow($trimmedCols)) {
+                continue;
+            }
 
             $parsedRows[] = [
                 'row_number' => count($parsedRows) + 1,
@@ -71,34 +86,136 @@ class PackingList2Parser
         $validCount = 0;
         $invalidCount = 0;
 
+        $lastValidTanggal = null;
+
         foreach ($parsedRows as $item) {
             $cols = $item['raw_columns'];
             $rowNum = $item['row_number'];
             $errors = [];
 
-            // 1. Periksa jumlah kolom (harus tepat 13)
-            if (count($cols) !== 13) {
-                $errors[] = "Jumlah kolom harus 13 (terdeteksi " . count($cols) . " kolom).";
+            // 1. Periksa jumlah kolom (minimal 8 kolom untuk mengakomodasi format variasi)
+            if (count($cols) < 8) {
+                $errors[] = "Jumlah kolom minimal 8 (terdeteksi " . count($cols) . " kolom).";
             }
 
-            $kode        = $cols[0] ?? '';
-            $namaProduk  = $cols[1] ?? '';
-            $rawQty      = $cols[2] ?? '';
-            $uom         = $cols[3] ?? '';
-            $noCoil      = $cols[4] ?? '';
-            $storageBin  = $cols[5] ?? '';
-            $rawTanggal  = $cols[6] ?? '';
-            $pengirim    = $cols[7] ?? '';
-            $rawPanjang  = $cols[8] ?? '';
-            $rawTime     = $cols[9] ?? '';
-            $kondisi     = $cols[10] ?? '';
-            $tujuan      = $cols[11] ?? '';
-            $keterangan  = $cols[12] ?? '';
+            // DETEKSI TEMPLATE:
+            // Template A (Lengkap 13-15 kolom): Kolom 6 adalah Tanggal (24/11/2026), Kolom 8 adalah Panjang (948), Kolom 9 Time
+            // Template B (Ringkas/Tanpa Storage Bin & Tanggal):
+            // Di Template B, setelah No Coil (kolom 4):
+            // - Kolom 5 atau 6 adalah angka Panjang (misal: 1.133,)
+            // - Kolom berikutnya adalah Time Scan (misal: 10/26/26 3:46 PM)
+            $isTemplateB = false;
+            // Cek apakah kolom 5 atau 6 bukan format tanggal melainkan angka panjang / time scan
+            if (isset($cols[6]) && preg_match('/^\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}/', trim($cols[6]))) {
+                // Kolom 6 adalah Time Scan (10/26/26 3:46 PM), berarti kolom 5 adalah Panjang (1.133,)
+                $isTemplateB = true;
+            } elseif (isset($cols[7]) && preg_match('/^\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}/', trim($cols[7]))) {
+                // Kolom 7 adalah Time Scan, kolom 6 adalah Panjang
+                $isTemplateB = true;
+            } elseif (isset($cols[6]) && !str_contains($cols[6], '/') && !str_contains($cols[6], '-') && is_numeric(str_replace([',', '.', ' '], '', $cols[6]))) {
+                // Kolom 6 berisi angka murni bukan tanggal (contoh: 1.133,)
+                $isTemplateB = true;
+            }
+
+            if ($isTemplateB) {
+                // MAPPING TEMPLATE B:
+                // [0] Kode, [1] Nama Produk, [2] Qty, [3] Unit, [4] No Coil
+                // [5] atau [6] Panjang, berikutnya Time Scan, berikutnya Kondisi, Tujuan, Keterangan/Rit
+                $kode        = $cols[0] ?? '';
+                $namaProduk  = $cols[1] ?? '';
+                $rawQty      = $cols[2] ?? '';
+                $uom         = $cols[3] ?? '';
+                $noCoil      = $cols[4] ?? '';
+                $storageBin  = null;
+                $rawTanggal  = ''; // Template B tidak punya tanggal produksi
+                $pengirim    = null;
+
+                // Cari posisi panjang & time scan
+                $rawPanjang  = '';
+                $rawTime     = '';
+                $kondisi     = 'BAIK';
+                $tujuan      = '';
+                $keterangan  = '';
+
+                for ($i = 5; $i < count($cols); $i++) {
+                    $val = trim($cols[$i]);
+                    if ($val === '') continue;
+
+                    // Deteksi Time Scan (misal: 10/26/26 3:46 PM)
+                    if (empty($rawTime) && preg_match('/\d{1,2}:\d{2}/', $val)) {
+                        $rawTime = $val;
+                        continue;
+                    }
+
+                    // Deteksi Kondisi (BAIK / RUSAK)
+                    if (in_array(strtoupper($val), ['BAIK', 'RUSAK'])) {
+                        $kondisi = strtoupper($val);
+                        continue;
+                    }
+
+                    // Deteksi Tujuan (L01, CBT, SDG, L10, dst)
+                    if (empty($tujuan) && in_array(strtoupper($val), ['L01', 'CBT', 'SDG', 'L10', 'WH-L01', 'WH-L10', 'L-01', 'L-10'])) {
+                        $tujuan = strtoupper($val);
+                        continue;
+                    }
+
+                    // Deteksi Panjang (angka sebelum time scan)
+                    if (empty($rawPanjang) && empty($rawTime) && is_numeric(str_replace([',', '.', ' '], '', $val))) {
+                        $rawPanjang = $val;
+                        continue;
+                    }
+
+                    // Kolom paling akhir / dokumen rit
+                    $keterangan = $val;
+                }
+            } else {
+                // MAPPING TEMPLATE A (STANDAR LENGKAP):
+                $kode        = $cols[0] ?? '';
+                $namaProduk  = $cols[1] ?? '';
+                $rawQty      = $cols[2] ?? '';
+                $uom         = $cols[3] ?? '';
+                $noCoil      = $cols[4] ?? '';
+                $storageBin  = $cols[5] ?? '';
+                $rawTanggal  = $cols[6] ?? '';
+                $pengirim    = $cols[7] ?? '';
+                $rawPanjang  = $cols[8] ?? '';
+                $rawTime     = $cols[9] ?? '';
+                $kondisi     = $cols[10] ?? '';
+                $tujuan      = $cols[11] ?? '';
+                $keterangan  = $cols[14] ?? ($cols[13] ?? ($cols[12] ?? ''));
+
+                // Normalisasi posisi jika bergeser
+                if (empty($kondisi) && !empty($cols[11]) && in_array(strtoupper($cols[11]), ['BAIK', 'RUSAK'])) {
+                    $kondisi = $cols[11];
+                    $tujuan  = $cols[12] ?? '';
+                }
+            }
+
+            // Fallback kondisi & tujuan
+            if (empty($kondisi)) {
+                $kondisi = 'BAIK';
+            }
+            if (empty($tujuan)) {
+                foreach ($cols as $c) {
+                    $up = strtoupper(trim($c));
+                    if (in_array($up, ['L01', 'CBT', 'SDG', 'L10', 'WH-L01', 'WH-L10', 'L-01', 'L-10'])) {
+                        $tujuan = $up;
+                        break;
+                    }
+                }
+            }
+            if (empty($tujuan)) {
+                $tujuan = 'L01';
+            }
 
             // 2. Validasi KODE & NAMA PRODUK
-            if (empty($kode)) {
+            // Jika Kode kosong tapi Nama Produk ada, isi Kode otomatis dengan '-' atau kode aman
+            if (empty($kode) && !empty($namaProduk)) {
+                $kode = '-';
+            } elseif (empty($kode)) {
                 $errors[] = "KODE tidak boleh kosong.";
             }
+
             if (empty($namaProduk)) {
                 $errors[] = "NAMA PRODUK tidak boleh kosong.";
             }
@@ -109,51 +226,54 @@ class PackingList2Parser
                 $errors[] = "QTY harus berupa angka lebih besar dari 0 (nilai: '{$rawQty}').";
             }
 
-            // 4. Validasi UOM
+            // 4. Validasi UOM (Normalisasi 'kg' -> 'Kilogram')
             if (empty($uom)) {
-                $errors[] = "UOM tidak boleh kosong.";
+                $uom = 'Kilogram';
+            } else {
+                $uomTrim = trim($uom);
+                if (strtolower($uomTrim) === 'kg') {
+                    $uom = 'Kilogram';
+                }
             }
 
             // 5. Validasi NO COIL (wajib diisi, no koil sama diizinkan)
             if (empty($noCoil)) {
-                $errors[] = "NO COIL wajib diisi.";
+                $errors[] = "NO COIL / ATTRIBUTE wajib diisi.";
             }
 
-            // 6. Validasi TANGGAL format dd/mm/yyyy
+            // 6. Validasi TANGGAL: Jika kosong, fallback ke tanggal baris sebelumnya atau hari ini
             $formattedTanggal = null;
-            if (empty($rawTanggal)) {
-                $errors[] = "TANGGAL wajib diisi.";
-            } else {
+            if (!empty($rawTanggal)) {
                 $formattedTanggal = $this->parseTanggal($rawTanggal);
                 if (!$formattedTanggal) {
-                    $errors[] = "Format TANGGAL harus dd/mm/yyyy (contoh: 12/10/2026, nilai: '{$rawTanggal}').";
+                    $errors[] = "Format TANGGAL harus valid (contoh: 24/11/2026, nilai: '{$rawTanggal}').";
+                } else {
+                    $lastValidTanggal = $formattedTanggal;
                 }
+            } else {
+                // Tanggal kosong di template 2: gunakan tanggal baris sebelumnya atau tanggal hari ini
+                $formattedTanggal = $lastValidTanggal ?? Carbon::today();
             }
 
             // 7. Validasi PANJANG (angka > 0 jika diisi, boleh kosong)
             $cleanPanjang = null;
             if (trim((string) $rawPanjang) !== '') {
                 $cleanPanjang = $this->parseNumber($rawPanjang);
-                if ($cleanPanjang === null || $cleanPanjang <= 0) {
-                    $errors[] = "PANJANG harus berupa angka lebih besar dari 0 (nilai: '{$rawPanjang}').";
+                if ($cleanPanjang === null || $cleanPanjang < 0) {
+                    $errors[] = "PANJANG harus berupa angka positif (nilai: '{$rawPanjang}').";
                 }
             }
 
-            // 8. Validasi TIME format mm/dd/yyyy hh:mm:ss (boleh kosong)
+            // 8. Validasi TIME (boleh kosong, dukung format AM/PM maupun 24 jam)
             $formattedTime = null;
             if (!empty($rawTime)) {
                 $formattedTime = $this->parseTime($rawTime);
-                if (!$formattedTime) {
-                    $errors[] = "Format TIME harus mm/dd/yyyy hh:mm:ss (contoh: 10/15/2026 10:54:23, nilai: '{$rawTime}').";
-                }
+                // Jika tidak cocok format time standar, abaikan (jangan gagalkan seluruh baris)
             }
 
             // 9. Validasi KONDISI dan TUJUAN
-            if (empty($kondisi)) {
-                $errors[] = "KONDISI tidak boleh kosong.";
-            }
             if (empty($tujuan)) {
-                $errors[] = "TUJUAN tidak boleh kosong.";
+                $tujuan = 'L01'; // Default tujuan jika tidak terdeteksi
             }
 
             $isValid = count($errors) === 0;
@@ -331,39 +451,19 @@ class PackingList2Parser
     }
 
     /**
-     * Parsing eksplisit format TANGGAL dd/mm/yyyy (contoh: 12/10/2026).
+     * Parsing eksplisit format TANGGAL (mendukung dd/mm/yyyy, mm/dd/yyyy, yyyy-mm-dd, maupun d/m/y).
      */
     public function parseTanggal(?string $val): ?Carbon
     {
         if (empty($val)) return null;
         $val = trim($val);
 
-        try {
-            $dt = Carbon::createFromFormat('!d/m/Y', $val);
-            // Validasi format ulang untuk mencegah tanggal overflow (misal 32/01/2026)
-            if ($dt && $dt->format('d/m/Y') === $val) {
-                return $dt;
-            }
-        } catch (\Exception $e) {
-            // Ignore
-        }
-
-        return null;
-    }
-
-    /**
-     * Parsing eksplisit format TIME mm/dd/yyyy hh:mm:ss (contoh: 10/15/2026 10:54:23).
-     */
-    public function parseTime(?string $val): ?Carbon
-    {
-        if (empty($val)) return null;
-        $val = trim($val);
-
         $formats = [
-            'm/d/Y H:i:s',
-            'm/d/Y H:i',
-            'n/j/Y H:i:s',
-            'n/j/Y H:i',
+            '!d/m/Y',
+            '!d/m/y',
+            '!m/d/Y',
+            '!m/d/y',
+            '!Y-m-d',
         ];
 
         foreach ($formats as $fmt) {
@@ -377,6 +477,51 @@ class PackingList2Parser
             }
         }
 
-        return null;
+        try {
+            return Carbon::parse($val);
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Parsing eksplisit format TIME (mendukung format 24 jam maupun 12 jam AM/PM, misal 10/26/26 3:46 PM).
+     */
+    public function parseTime(?string $val): ?Carbon
+    {
+        if (empty($val)) return null;
+        $val = trim($val);
+
+        $formats = [
+            'm/d/Y H:i:s',
+            'm/d/Y H:i',
+            'm/d/Y g:i:s A',
+            'm/d/Y g:i A',
+            'm/d/y g:i:s A',
+            'm/d/y g:i A',
+            'd/m/Y H:i:s',
+            'd/m/Y H:i',
+            'd/m/Y g:i:s A',
+            'd/m/Y g:i A',
+            'Y-m-d H:i:s',
+            'Y-m-d g:i A',
+        ];
+
+        foreach ($formats as $fmt) {
+            try {
+                $dt = Carbon::createFromFormat($fmt, $val);
+                if ($dt) {
+                    return $dt;
+                }
+            } catch (\Exception $e) {
+                // Next format
+            }
+        }
+
+        try {
+            return Carbon::parse($val);
+        } catch (\Exception $e) {
+            return null;
+        }
     }
 }

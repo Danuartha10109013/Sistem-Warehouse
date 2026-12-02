@@ -186,6 +186,7 @@ class PackingList2ApiController extends Controller
     public function scanCoil(Request $request)
     {
         $noCoil = trim($request->input('no_coil', $request->input('attribute', '')));
+        $batchId = $request->input('batch_id');
 
         if (empty($noCoil)) {
             return response()->json([
@@ -194,7 +195,39 @@ class PackingList2ApiController extends Controller
             ], 422);
         }
 
-        // Cari item koil (jika ada beberapa koil dengan nomor sama, urutkan dari yang menunggu validasi)
+        // Jika scan dilakukan dari dalam batch tertentu, pastikan koil tersebut milik batch bersangkutan
+        if (!empty($batchId)) {
+            $itemInBatch = PackingList2Item::with(['batch:id,kode_batch,created_at', 'validator:id,name'])
+                ->where('batch_id', $batchId)
+                ->where('no_coil', $noCoil)
+                ->orderByRaw("FIELD(status, 'MENUNGGU_VALIDASI') DESC")
+                ->first();
+
+            if ($itemInBatch) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Attribute koil ditemukan dalam batch.',
+                    'data'    => $this->formatItemForMobile($itemInBatch),
+                ]);
+            }
+
+            // Jika tidak ada di batch ini, cek apakah ada di batch lain untuk memberikan info yang jelas
+            $itemOtherBatch = PackingList2Item::with('batch:id,kode_batch')->where('no_coil', $noCoil)->first();
+            if ($itemOtherBatch) {
+                $otherKode = $itemOtherBatch->batch->kode_batch ?? 'Batch Lain';
+                return response()->json([
+                    'success' => false,
+                    'message' => "Koil '{$noCoil}' bukan milik batch ini! (Terdaftar di {$otherKode}).",
+                ], 404);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => "Attribute '{$noCoil}' tidak ditemukan di batch ini.",
+            ], 404);
+        }
+
+        // Cari item koil untuk Scan Umum (jika ada beberapa koil dengan nomor sama, urutkan dari yang menunggu validasi)
         $item = PackingList2Item::with(['batch:id,kode_batch,created_at', 'validator:id,name'])
             ->where('no_coil', $noCoil)
             ->orderByRaw("FIELD(status, 'MENUNGGU_VALIDASI') DESC")
