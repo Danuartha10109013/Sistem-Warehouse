@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 use App\Exports\SIKExport;
+use App\Exports\PackingReportExport;
 use App\Models\SuratM;
 use Carbon\Carbon;
 use App\Models\PackingReport;
@@ -16,12 +17,81 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class PackingController extends Controller
 {
-    // [TAG: HALAMAN UTAMA] Menampilkan data laporan packing dengan filter tanggal
+    // [TAG: HALAMAN UTAMA] Menampilkan data laporan packing dan data grafik harian/bulanan
     public function index(Request $request)
+    {
+        $query = $this->buildFilteredQuery($request)->orderBy('date', 'desc');
+        if (!$request->filled('start_date') && !$request->filled('end_date')) {
+            $query->limit(200);
+        }
+        $data = $query->get();
+
+        $latestDate = PackingReport::max('date');
+        $defaultMonth = $latestDate ? Carbon::parse($latestDate)->format('Y-m') : now()->format('Y-m');
+        $defaultYear = $latestDate ? Carbon::parse($latestDate)->format('Y') : now()->format('Y');
+
+        $chartMonth = $request->input('chart_month', $defaultMonth);
+        $chartYear = $request->input('chart_year', $defaultYear);
+        $chartMode = $request->input('chart_mode', 'daily') === 'monthly' ? 'monthly' : 'daily';
+
+        $availableYears = PackingReport::selectRaw('DISTINCT YEAR(date) as yr')
+            ->whereNotNull('date')
+            ->orderBy('yr', 'desc')
+            ->pluck('yr')
+            ->filter()
+            ->values()
+            ->toArray();
+
+        if (empty($availableYears)) {
+            $availableYears = [(int) now()->format('Y')];
+        }
+
+        $startDate = $request->input('start_date');
+        $endDate = $request->input('end_date');
+
+        $chartDaily = $this->buildChartDataSql('daily', $chartMonth, $chartYear, $startDate, $endDate);
+        $chartMonthly = $this->buildChartDataSql('monthly', $chartMonth, $chartYear, $startDate, $endDate);
+
+        return view('packing.pages.index', compact(
+            'data',
+            'chartDaily',
+            'chartMonthly',
+            'chartMonth',
+            'chartYear',
+            'chartMode',
+            'availableYears'
+        ));
+    }
+
+    // [TAG: EXPORT EXCEL] Export laporan packing beserta grafik batang native Excel
+    public function export(Request $request)
+    {
+        $mode = $request->input('chart_mode', 'daily') === 'monthly' ? 'monthly' : 'daily';
+        $latestDate = PackingReport::max('date');
+        $chartMonth = $request->input('chart_month', $latestDate ? Carbon::parse($latestDate)->format('Y-m') : now()->format('Y-m'));
+        $chartYear = $request->input('chart_year', $latestDate ? Carbon::parse($latestDate)->format('Y') : now()->format('Y'));
+
+        $data = $this->buildFilteredQuery($request)
+            ->orderBy('date', 'desc')
+            ->get();
+
+        $chartData = $this->buildChartDataSql(
+            $mode,
+            $chartMonth,
+            $chartYear,
+            $request->input('start_date'),
+            $request->input('end_date')
+        );
+        $filename = 'Laporan_Packing_' . now()->format('Ymd_His') . '.xlsx';
+
+        return (new PackingReportExport($data, $chartData, $mode))->download($filename);
+    }
+
+    // [TAG: FILTER TANGGAL] Query dasar dengan filter rentang tanggal inklusif
+    private function buildFilteredQuery(Request $request)
     {
         $query = PackingReport::query();
 
-        // [TAG: FILTER TANGGAL] Filter berdasarkan rentang tanggal inklusif hari penuh
         if ($request->filled('start_date') && $request->filled('end_date')) {
             $startDate = Carbon::parse($request->start_date)->startOfDay();
             $endDate = Carbon::parse($request->end_date)->endOfDay();
@@ -34,9 +104,82 @@ class PackingController extends Controller
             $query->where('date', '<=', $endDate);
         }
 
-        $data = $query->orderBy('date', 'desc')->get();
+        return $query;
+    }
 
-        return view('packing.pages.index', compact('data'));
+    // [TAG: AGREGASI GRAFIK SQL] Hitung jumlah attribute per hari (1 bulan) atau per bulan (1 tahun)
+    private function buildChartDataSql(string $mode, string $chartMonth, string $chartYear, ?string $startDate = null, ?string $endDate = null): array
+    {
+        $query = PackingReport::query()
+            ->whereNotNull('date')
+            ->whereNotNull('attribute');
+
+        if ($startDate || $endDate) {
+            if ($startDate && $endDate) {
+                $query->whereBetween('date', [Carbon::parse($startDate)->startOfDay(), Carbon::parse($endDate)->endOfDay()]);
+            } elseif ($startDate) {
+                $query->where('date', '>=', Carbon::parse($startDate)->startOfDay());
+            } else {
+                $query->where('date', '<=', Carbon::parse($endDate)->endOfDay());
+            }
+            $periodFormat = $mode === 'monthly' ? "DATE_FORMAT(date, '%Y-%m')" : "DATE(date)";
+            $query->selectRaw("{$periodFormat} as period, `group`, COUNT(attribute) as total")
+                ->groupBy('period', 'group')
+                ->orderBy('period');
+        } elseif ($mode === 'monthly') {
+            $query->whereYear('date', (int) $chartYear)
+                ->selectRaw("DATE_FORMAT(date, '%Y-%m') as period, `group`, COUNT(attribute) as total")
+                ->groupBy('period', 'group')
+                ->orderBy('period');
+        } else {
+            $parsedMonth = Carbon::createFromFormat('Y-m', $chartMonth);
+            $query->whereYear('date', $parsedMonth->year)
+                ->whereMonth('date', $parsedMonth->month)
+                ->selectRaw("DATE(date) as period, `group`, COUNT(attribute) as total")
+                ->groupBy('period', 'group')
+                ->orderBy('period');
+        }
+
+        $rows = $query->get();
+        $grouped = [];
+
+        foreach ($rows as $row) {
+            $period = $row->period;
+            if (!isset($grouped[$period])) {
+                $grouped[$period] = ['A' => 0, 'B' => 0, 'Lokal' => 0, 'Total' => 0];
+            }
+            $cnt = (int) $row->total;
+            if (in_array($row->group, ['A', 'B', 'Lokal'], true)) {
+                $grouped[$period][$row->group] += $cnt;
+            }
+            $grouped[$period]['Total'] += $cnt;
+        }
+
+        ksort($grouped);
+
+        $labels = [];
+        $seriesA = [];
+        $seriesB = [];
+        $seriesLokal = [];
+        $seriesTotal = [];
+
+        foreach ($grouped as $period => $counts) {
+            $labels[] = $mode === 'monthly'
+                ? Carbon::createFromFormat('Y-m', $period)->translatedFormat('M Y')
+                : Carbon::createFromFormat('Y-m-d', $period)->format('d/m/Y');
+            $seriesA[] = $counts['A'];
+            $seriesB[] = $counts['B'];
+            $seriesLokal[] = $counts['Lokal'];
+            $seriesTotal[] = $counts['Total'];
+        }
+
+        return [
+            'labels' => $labels,
+            'A' => $seriesA,
+            'B' => $seriesB,
+            'Lokal' => $seriesLokal,
+            'Total' => $seriesTotal,
+        ];
     }
 
     public function add (){
