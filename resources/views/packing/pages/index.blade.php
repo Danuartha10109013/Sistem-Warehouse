@@ -485,15 +485,37 @@
                                 </option>
                             @endforeach
                         </select>
-                        <div class="btn-group" role="group" aria-label="Mode Grafik">
-                            <button type="button" class="btn btn-sm btn-primary active" id="btnModeDaily"
-                                onclick="renderPackingChart('daily')">
-                                Per Hari
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="chartSettingBtn"
+                                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <i class="fa fa-cog me-1"></i> Setting
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="btnModeMonthly"
-                                onclick="renderPackingChart('monthly')">
-                                Per Bulan
-                            </button>
+                            <div class="dropdown-menu dropdown-menu-end p-3 shadow-sm" aria-labelledby="chartSettingBtn" style="min-width: 210px;">
+                                <div class="fw-bold small text-muted mb-2">Mode Grafik</div>
+                                <div class="btn-group w-100 mb-3" role="group" aria-label="Mode Grafik">
+                                    <button type="button" class="btn btn-sm btn-primary active" id="btnModeDaily"
+                                        onclick="renderPackingChart('daily')">
+                                        Per Hari
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnModeMonthly"
+                                        onclick="renderPackingChart('monthly')">
+                                        Per Bulan
+                                    </button>
+                                </div>
+                                <div class="fw-bold small text-muted mb-2">Tampilkan Group</div>
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" id="toggleGroupA" checked onchange="onGroupToggleChange()">
+                                    <label class="form-check-label small" for="toggleGroupA">Group A</label>
+                                </div>
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" id="toggleGroupB" checked onchange="onGroupToggleChange()">
+                                    <label class="form-check-label small" for="toggleGroupB">Group B</label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="toggleGroupLokal" checked onchange="onGroupToggleChange()">
+                                    <label class="form-check-label small" for="toggleGroupLokal">Group Lokal</label>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -870,7 +892,20 @@
             }
         }
 
-        function renderPackingChart(mode) {
+        function getActiveGroups() {
+        return {
+            A: document.getElementById('toggleGroupA')?.checked ?? true,
+            B: document.getElementById('toggleGroupB')?.checked ?? true,
+            Lokal: document.getElementById('toggleGroupLokal')?.checked ?? true,
+        };
+    }
+
+    function onGroupToggleChange() {
+        localStorage.setItem('packingChartGroups', JSON.stringify(getActiveGroups()));
+        renderPackingChart(currentChartMode);
+    }
+
+    function renderPackingChart(mode) {
             currentChartMode = mode;
             const btnDaily = document.getElementById('btnModeDaily');
             const btnMonthly = document.getElementById('btnModeMonthly');
@@ -893,6 +928,28 @@
             }
 
             const source = mode === 'monthly' ? chartDataMonthly : chartDataDaily;
+            const active = getActiveGroups();
+            const labels = source.labels || [];
+
+            const datasets = [];
+            if (active.A) {
+                datasets.push({ label: 'Group A', data: source.A || [], backgroundColor: '#135b9f', borderRadius: 4 });
+            }
+            if (active.B) {
+                datasets.push({ label: 'Group B', data: source.B || [], backgroundColor: '#0ea5e9', borderRadius: 4 });
+            }
+            if (active.Lokal) {
+                datasets.push({ label: 'Group Lokal', data: source.Lokal || [], backgroundColor: '#10b981', borderRadius: 4 });
+            }
+
+            const filteredTotals = labels.map((_, idx) => {
+                let sum = 0;
+                if (active.A) sum += Number((source.A || [])[idx] || 0);
+                if (active.B) sum += Number((source.B || [])[idx] || 0);
+                if (active.Lokal) sum += Number((source.Lokal || [])[idx] || 0);
+                return sum;
+            });
+
             const ctx = document.getElementById('packingBarChart').getContext('2d');
             const ctxTotal = document.getElementById('packingTotalChart').getContext('2d');
 
@@ -901,29 +958,7 @@
 
             packingChartInstance = new Chart(ctx, {
                 type: 'bar',
-                data: {
-                    labels: source.labels || [],
-                    datasets: [
-                        {
-                            label: 'Group A',
-                            data: source.A || [],
-                            backgroundColor: '#135b9f',
-                            borderRadius: 4
-                        },
-                        {
-                            label: 'Group B',
-                            data: source.B || [],
-                            backgroundColor: '#0ea5e9',
-                            borderRadius: 4
-                        },
-                        {
-                            label: 'Group Lokal',
-                            data: source.Lokal || [],
-                            backgroundColor: '#10b981',
-                            borderRadius: 4
-                        }
-                    ]
-                },
+                data: { labels, datasets },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
@@ -935,11 +970,11 @@
             packingTotalChartInstance = new Chart(ctxTotal, {
                 type: 'bar',
                 data: {
-                    labels: source.labels || [],
+                    labels,
                     datasets: [
                         {
                             label: 'Total Attribute',
-                            data: source.Total || [],
+                            data: filteredTotals,
                             backgroundColor: '#f59e0b',
                             borderRadius: 4
                         }
@@ -955,6 +990,15 @@
         }
 
         document.addEventListener('DOMContentLoaded', function () {
+            try {
+                const savedGroups = JSON.parse(localStorage.getItem('packingChartGroups'));
+                if (savedGroups) {
+                    if (typeof savedGroups.A === 'boolean') document.getElementById('toggleGroupA').checked = savedGroups.A;
+                    if (typeof savedGroups.B === 'boolean') document.getElementById('toggleGroupB').checked = savedGroups.B;
+                    if (typeof savedGroups.Lokal === 'boolean') document.getElementById('toggleGroupLokal').checked = savedGroups.Lokal;
+                }
+            } catch (e) {}
+
             renderPackingChart("{{ $chartMode ?? 'daily' }}");
 
             const savedSheet = sessionStorage.getItem('activePackingSheet');
