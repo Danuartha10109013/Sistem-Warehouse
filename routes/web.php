@@ -351,6 +351,7 @@ Route::middleware([AutoLogout::class])->group(function () {
         Route::get('/barang-jadi-sliting', [SACController::class, 'barangJadiSliting'])->name('so.barang_jadi_sliting');
         Route::get('/sparepart', [SACController::class, 'sparepart'])->name('so.sparepart');
         Route::get('/kbi', [SACController::class, 'kbi'])->name('so.kbi');
+        Route::get('/grp', [SACController::class, 'grp'])->name('so.grp');
         // KATEGORI LAIN
         Route::get('/electric', [SACController::class, 'electric'])->name('so.electric');
         Route::get('/mechanic', [SACController::class, 'mechanic'])->name('so.mechanic');
@@ -361,8 +362,10 @@ Route::middleware([AutoLogout::class])->group(function () {
         Route::get('/',[SACController::class,'index'])->name('so');
         Route::get('/so/autofill', [SACController::class, 'autofill'])->name('so.autofill');
         Route::get('/so/autofill-kbi', [SACController::class, 'autofillKbi'])->name('so.autofill.kbi');
+        Route::get('/so/autofill-grp', [SACController::class, 'autofillGrp'])->name('so.autofill.grp');
         Route::post('/so/import', [SACController::class, 'import'])->name('so.import');
         Route::post('/kbi/store', [SACController::class, 'storeKbi'])->name('so.kbi.store');
+        Route::post('/grp/store', [SACController::class, 'storeGrp'])->name('so.grp.store');
         Route::get('/add',[SACController::class,'add'])->name('so.add');
         Route::post('/store',[SACController::class,'store'])->name('so.store');
         Route::post('/storemanual',[SACController::class,'storemanual'])->name('so.storemanual');

@@ -7,6 +7,7 @@ use App\Imports\SACImport;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Models\SAC;
 use App\Models\SO_KBI;
+use App\Models\SO_GRP;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 
@@ -60,6 +61,34 @@ class SACController extends Controller
                 'keterangan'   => $data->keterangan,
                 'scanner'      => $data->scanner,
                 'storagebin'   => $data->storagebin_kbi,
+                'qty_scan'     => $qtyScan,
+                'weight_scan'  => $data->weight_scan,
+                'waktu_scan'   => $data->waktu_scan,
+                'selisih'      => (float)$berat - (float)$qtyScan,
+            ]);
+        }
+
+        return response()->json(['status' => false]);
+    }
+
+    public function autofillGrp(Request $request)
+    {
+        $attribute = $request->attribute;
+
+        $data = SO_GRP::where('coil_no', $attribute)->first();
+
+        if ($data) {
+            $berat   = $data->delv_weight ?? 0;
+            $qtyScan = $data->weight_scan ?? 0;
+
+            return response()->json([
+                'status'       => true,
+                'qty'          => $berat,
+                'lokasi'       => $data->storagebin_grp,
+                'namabarang'   => $data->thicknes,
+                'keterangan'   => $data->keterangan,
+                'scanner'      => $data->scanner,
+                'storagebin'   => $data->storagebin_grp,
                 'qty_scan'     => $qtyScan,
                 'weight_scan'  => $data->weight_scan,
                 'waktu_scan'   => $data->waktu_scan,
@@ -346,6 +375,54 @@ public function storemanual(Request $request){
         return redirect()->back()->with('success', 'Data KBI berhasil disimpan');
     }
 
+    /**
+     * Simpan hasil scan / input manual khusus SO GRP.
+     */
+    public function storeGrp(Request $request)
+    {
+        $request->validate([
+            'attribute'  => 'required|string',
+            'qty'        => 'required|numeric',
+            'lokasi'     => 'required|string',
+            'namabarang' => 'required|string',
+        ]);
+
+        $coilNo = $request->attribute;
+
+        $data = SO_GRP::where('coil_no', $coilNo)->first();
+
+        if ($data) {
+            $data->coil_scan      = $coilNo;
+            $data->weight_scan    = (float) $request->qty;
+            $data->storagebin_grp = $request->lokasi;
+            $data->thicknes       = $request->namabarang;
+            $data->waktu_scan     = Carbon::now();
+            $data->scanner        = Auth::user()->name ?? null;
+
+            if ($request->filled('keterangan')) {
+                $prefix = $data->keterangan ? $data->keterangan . "\n" : '';
+                $data->keterangan = $prefix . $request->keterangan;
+            }
+
+            $data->save();
+        } else {
+            SO_GRP::create([
+                'date'           => Carbon::now(),
+                'coil_no'        => $coilNo,
+                'delv_weight'    => (float) $request->qty,
+                'storagebin_grp' => $request->lokasi,
+                'thicknes'       => $request->namabarang,
+                'coil_scan'      => $coilNo,
+                'weight_scan'    => (float) $request->qty,
+                'waktu_scan'     => Carbon::now(),
+                'scanner'        => Auth::user()->name ?? null,
+                'keterangan'     => $request->keterangan,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Data GRP berhasil disimpan');
+    }
+
     public function sparepart ()
     {
         if (!Auth::check()) {
@@ -373,6 +450,19 @@ public function storemanual(Request $request){
             ->get();
 
         return view('so.kbi', compact('data'));
+    }
+
+    public function grp ()
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login')->with('error', 'Silahkan Login terlebih dahulu');
+        }
+
+        $data = SO_GRP::where('date', '>=', Carbon::now()->subMonth())
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('so.grp', compact('data'));
     }
 
     public function bahanBaku ()

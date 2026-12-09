@@ -67,6 +67,7 @@
                                             <option value="Utility" disabled>Utility</option>
                                             <option value="General Storage" disabled>General Storage</option>
                                             <option value="KBI">KBI</option>
+                                            <option value="GRP">GRP</option>
                                     </select>
                                 </div>
 
@@ -76,6 +77,10 @@
                                     @if(request()->routeIs('so.kbi'))
                                         <a href="{{ asset('templatekbi.xls') }}" class="btn btn-success">
                                             <i class="mdi mdi-download"></i> Download Template KBI
+                                        </a>
+                                    @elseif(request()->routeIs('so.grp'))
+                                        <a href="{{ asset('templatekbi.xlsx') }}" class="btn btn-success">
+                                            <i class="mdi mdi-download"></i> Download Template GRP
                                         </a>
                                     @else
                                         <a href="{{ asset('templateso.xls') }}" class="btn btn-primary">

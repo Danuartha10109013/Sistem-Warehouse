@@ -20,6 +20,8 @@ use App\Models\CrcM;
 use App\Models\IngotM;
 use App\Models\ResinM;
 use App\Models\SAC;
+use App\Models\SO_KBI;
+use App\Models\SO_GRP;
 use App\Models\ScanKoilEup;
 use App\Models\VerifikasiStiker;
 use App\Models\VerifikasiTimbangan;
@@ -245,6 +247,43 @@ class MobileSyncEventApiController extends Controller
         $namabarang = trim((string) ($payload['namabarang'] ?? '-'));
         $layout = trim((string) ($payload['layout'] ?? ''));
         $note = trim((string) ($payload['keterangan'] ?? ''));
+
+        if (in_array($category, ['kbi', 'grp'], true)) {
+            $modelClass = $category === 'grp' ? SO_GRP::class : SO_KBI::class;
+            $binCol = $category === 'grp' ? 'storagebin_grp' : 'storagebin_kbi';
+            $scannerName = $event->user?->name ?? 'Mobile Operator';
+            $scanTime = $event->client_timestamp ?? now();
+
+            $existing = $modelClass::query()->where('coil_no', $kpc)->lockForUpdate()->first();
+            if ($existing) {
+                $existing->coil_scan = $kpc;
+                $existing->weight_scan = $qty;
+                $existing->{$binCol} = $lokasi;
+                $existing->thicknes = $namabarang;
+                $existing->waktu_scan = $scanTime;
+                $existing->scanner = $scannerName;
+                if ($note !== '') {
+                    $prefix = $existing->keterangan ? $existing->keterangan . "\n" : '';
+                    $existing->keterangan = $prefix . $note;
+                }
+                $existing->save();
+                return;
+            }
+
+            $modelClass::create([
+                'date' => now()->toDateString(),
+                'coil_no' => $kpc,
+                'delv_weight' => $qty,
+                $binCol => $lokasi,
+                'thicknes' => $namabarang,
+                'coil_scan' => $kpc,
+                'weight_scan' => $qty,
+                'waktu_scan' => $scanTime,
+                'scanner' => $scannerName,
+                'keterangan' => $note !== '' ? $note : null,
+            ]);
+            return;
+        }
 
         $jenis = $category === 'bahan_baku'
             ? 'BB - BJ - BJS - SP'
