@@ -126,7 +126,6 @@
                             <th class="py-3 px-4 fw-bold" style="color: #135b9f;">Saldo Awal</th>
                             <th class="py-3 px-4">Hasil Prod CGL</th>
                             <th class="py-3 px-4" style="color: #A22C29;">Pengeluaran TML</th>
-                            <th class="py-3 px-4" style="color: #A22C29;">Pengeluaran TTL</th>
                             <th class="py-3 px-4 fw-bold" style="color: #A22C29;">Total Pengeluaran</th>
                             <th class="py-3 px-4 fw-bold" style="color: #135b9f;">Saldo Akhir</th>
                             <th class="py-3 px-4 rounded-end">Aksi</th>
@@ -151,7 +150,6 @@
                             <td class="py-3 px-4 fw-bold" style="color: #135b9f;">{{ number_format($saldoAwal, 0, ',', '.') }}</td>
                             <td class="py-3 px-4">{{ number_format($item->hasil_prd, 0, ',', '.') }}</td>
                             <td class="py-3 px-4" style="color: #A22C29;">{{ number_format($item->pengeluaran_tml, 0, ',', '.') }}</td>
-                            <td class="py-3 px-4" style="color: #A22C29;">{{ number_format($item->pengeluaran_ttl, 0, ',', '.') }}</td>
                             <td class="py-3 px-4 fw-bold" style="color: #A22C29;">{{ number_format($item->total_pengeluaran, 0, ',', '.') }}</td>
                             <td class="py-3 px-4 fw-bold" style="color: #135b9f;">{{ number_format($item->sisa_stock, 0, ',', '.') }}</td>
                             <td class="py-3 px-4">

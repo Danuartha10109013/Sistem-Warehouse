@@ -39,17 +39,17 @@ class RekapPrdExport implements FromView, WithCharts, ShouldAutoSize, WithColumn
         $dataCount = count($this->data);
         if ($dataCount == 0) return [];
 
-        // Data begins at row 3 in the Excel sheet because header spans 2 rows
-        $startRow = 3;
+        // Data begins at row 2 in the Excel sheet because header is 1 row
+        $startRow = 2;
         $endRow = $startRow + $dataCount - 1;
         
         // --- CHART 1: POSISI STOCK WH TML CIK - SEPTEMBER 2026 ---
-        // Labels: Saldo Awal (B), Hasil Prod CGL (C), Total Pengeluaran (F), Saldo Akhir (G)
+        // Labels: Saldo Awal (B), Hasil Prod CGL (C), Total Pengeluaran (E), Saldo Akhir (F)
         $dataSeriesLabels1 = [
             new DataSeriesValues('String', 'Worksheet!$B$1', null, 1),
             new DataSeriesValues('String', 'Worksheet!$C$1', null, 1),
+            new DataSeriesValues('String', 'Worksheet!$E$1', null, 1),
             new DataSeriesValues('String', 'Worksheet!$F$1', null, 1),
-            new DataSeriesValues('String', 'Worksheet!$G$1', null, 1),
         ];
 
         // X-Axis values: Tgl (A3:A$endRow)
@@ -64,10 +64,10 @@ class RekapPrdExport implements FromView, WithCharts, ShouldAutoSize, WithColumn
         $dsVal1_1 = new DataSeriesValues('Number', 'Worksheet!$C$' . $startRow . ':$C$' . $endRow, null, $dataCount);
         $dsVal1_1->setFillColor('C0504D'); // Red
         
-        $dsVal1_2 = new DataSeriesValues('Number', 'Worksheet!$F$' . $startRow . ':$F$' . $endRow, null, $dataCount);
+        $dsVal1_2 = new DataSeriesValues('Number', 'Worksheet!$E$' . $startRow . ':$E$' . $endRow, null, $dataCount);
         $dsVal1_2->setFillColor('9BBB59'); // Green
         
-        $dsVal1_3 = new DataSeriesValues('Number', 'Worksheet!$G$' . $startRow . ':$G$' . $endRow, null, $dataCount);
+        $dsVal1_3 = new DataSeriesValues('Number', 'Worksheet!$F$' . $startRow . ':$F$' . $endRow, null, $dataCount);
         $dsVal1_3->setFillColor('F79646'); // Orange
 
         $dataSeriesValues1 = [
@@ -101,7 +101,7 @@ class RekapPrdExport implements FromView, WithCharts, ShouldAutoSize, WithColumn
         // --- CHART 2: POSISI STOCK WH TML CIK - 2026 (Hasil Prod CGL & Total Pengeluaran) ---
         $dataSeriesLabels2 = [
             new DataSeriesValues('String', 'Worksheet!$C$1', null, 1),
-            new DataSeriesValues('String', 'Worksheet!$F$1', null, 1),
+            new DataSeriesValues('String', 'Worksheet!$E$1', null, 1),
         ];
 
         $xAxisTickValues2 = [
@@ -111,7 +111,7 @@ class RekapPrdExport implements FromView, WithCharts, ShouldAutoSize, WithColumn
         $dsVal2_0 = new DataSeriesValues('Number', 'Worksheet!$C$' . $startRow . ':$C$' . $endRow, null, $dataCount);
         $dsVal2_0->setFillColor('C0504D'); // Red
         
-        $dsVal2_1 = new DataSeriesValues('Number', 'Worksheet!$F$' . $startRow . ':$F$' . $endRow, null, $dataCount);
+        $dsVal2_1 = new DataSeriesValues('Number', 'Worksheet!$E$' . $startRow . ':$E$' . $endRow, null, $dataCount);
         $dsVal2_1->setFillColor('9BBB59'); // Green
 
         $dataSeriesValues2 = [
@@ -150,7 +150,6 @@ class RekapPrdExport implements FromView, WithCharts, ShouldAutoSize, WithColumn
             'D' => '#,##0',
             'E' => '#,##0',
             'F' => '#,##0',
-            'G' => '#,##0',
         ];
     }
 }

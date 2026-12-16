@@ -14,7 +14,6 @@ class RekapPrd extends Model
         'tanggal',
         'hasil_prd',
         'pengeluaran_tml',
-        'pengeluaran_ttl',
         'total_pengeluaran',
         'sisa_stock',
     ];

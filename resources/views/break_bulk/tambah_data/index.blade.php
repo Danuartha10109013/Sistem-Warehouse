@@ -86,6 +86,9 @@
                 <span class="badge bg-light text-primary border border-primary-subtle px-2 px-md-3 py-2 fw-semibold" style="border-radius: 8px;">
                     <i class="fas fa-database me-1"></i> {{ number_format($totalItems) }} Baris ({{ number_format($totalWeight / 1000, 2) }} Ton)
                 </span>
+                <a id="btnExportBreakBulk" href="{{ route('break-bulk.tambah-data.export-excel') }}" class="btn btn-success btn-sm d-flex align-items-center gap-1 shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 6px 12px;">
+                    <i class="fas fa-file-excel"></i> <span class="d-none d-sm-inline">Export Excel</span>
+                </a>
                 @if(Auth::check() && (Auth::user()->role == 0 || Auth::user()->role === 'admin'))
                 <form id="resetAllForm" action="{{ route('break-bulk.destroy-all') }}" method="POST" class="d-inline">
                     @csrf
@@ -108,7 +111,17 @@
                             <span class="input-group-text bg-white border-end-0 pe-2" style="border-color: #cbd5e1;">
                                 <i class="fas fa-search text-muted"></i>
                             </span>
-                            <input type="text" class="form-control border-start-0 custom-dt-search ps-1" placeholder="Cari atribut, produk, no so..." style="border-color: #cbd5e1; font-size: 14px; padding: 10px 12px;">
+                            <input type="text" id="quickSearchInput" class="form-control border-start-0 ps-1" placeholder="Cari atribut, produk, no so..." style="border-color: #cbd5e1; font-size: 14px; padding: 10px 12px;">
+                        </div>
+                    </div>
+                    <div class="col-md-7 col-lg-8">
+                        <div id="soSummaryBox" class="d-none d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold" style="border-radius: 8px; font-size: 13px;">
+                                <i class="fas fa-barcode me-1"></i> Total Atribut: <strong id="soTotalAtribut">0</strong>
+                            </span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold" style="border-radius: 8px; font-size: 13px;">
+                                <i class="fas fa-weight-hanging me-1"></i> Total Weight: <strong id="soTotalWeightKg">0,00</strong> Kg (<strong id="soTotalWeightTon">0,00</strong> Ton)
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -129,7 +142,7 @@
                         </thead>
                         <tbody>
                             @foreach($data as $index => $item)
-                            <tr>
+                            <tr data-weight="{{ (float) $item->weight }}" data-noso="{{ strtolower(trim($item->no_so ?? '')) }}" data-atribut="{{ strtolower(trim($item->atribut ?? '')) }}" data-product="{{ strtolower(trim($item->product ?? '')) }}">
                                 <td class="text-center fw-semibold text-muted">{{ $item->no_urut ?: ($index + 1) }}</td>
                                 <td>
                                     <span class="badge-chip">
@@ -283,5 +296,117 @@
             }
         });
     }
+
+    $(document).ready(function () {
+        const $searchInput = $('#quickSearchInput');
+        if ($searchInput.length === 0) return;
+
+        const baseExportUrl = "{{ route('break-bulk.tambah-data.export-excel') }}";
+        const $exportBtn = $('#btnExportBreakBulk');
+        let cachedNoSoSet = null;
+
+        function getDt() {
+            return $.fn.DataTable.isDataTable('#dataTable') ? $('#dataTable').DataTable() : null;
+        }
+
+        function getNoSoSet() {
+            if (cachedNoSoSet !== null) return cachedNoSoSet;
+            const dt = getDt();
+            const nodes = dt ? dt.rows().nodes() : $('#dataTable tbody tr');
+            if (nodes.length === 0) return new Set();
+
+            const set = new Set();
+            $(nodes).each(function () {
+                const noSo = String($(this).attr('data-noso') || '').trim();
+                if (noSo !== '') {
+                    set.add(noSo);
+                }
+            });
+            if (dt) {
+                cachedNoSoSet = set;
+            }
+            return set;
+        }
+
+        if ($.fn.dataTable && $.fn.dataTable.ext && $.fn.dataTable.ext.search) {
+            $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+                if (!settings.nTable || settings.nTable.id !== 'dataTable') {
+                    return true;
+                }
+                const keyword = $searchInput.val().trim().toLowerCase();
+                if (keyword === '') {
+                    return true;
+                }
+                const tr = settings.aoData[dataIndex].nTr;
+                if (!tr) return true;
+
+                const noSo    = tr.getAttribute('data-noso') || '';
+                const atribut = tr.getAttribute('data-atribut') || '';
+                const product = tr.getAttribute('data-product') || '';
+
+                if (getNoSoSet().has(keyword)) {
+                    return noSo === keyword;
+                }
+                return atribut.indexOf(keyword) !== -1 || noSo.indexOf(keyword) !== -1 || product.indexOf(keyword) !== -1;
+            });
+        }
+
+        function updateSoSummary() {
+            const keyword = $searchInput.val().trim().toLowerCase();
+            if (keyword === '') {
+                $('#soSummaryBox').addClass('d-none');
+                return;
+            }
+
+            const dt = getDt();
+            const rows = dt ? dt.rows({ search: 'applied' }).nodes() : $('#dataTable tbody tr:visible');
+            let count = 0;
+            let totalWeight = 0;
+            let hasNoSoMatch = false;
+
+            $(rows).each(function () {
+                const $row = $(this);
+                const noSo = String($row.attr('data-noso') || '');
+                if (noSo !== '' && noSo.indexOf(keyword) !== -1) {
+                    hasNoSoMatch = true;
+                }
+                count++;
+                totalWeight += parseFloat($row.attr('data-weight')) || 0;
+            });
+
+            if (count > 0 && hasNoSoMatch) {
+                const fmt = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                $('#soTotalAtribut').text(count.toLocaleString('id-ID'));
+                $('#soTotalWeightKg').text(fmt.format(totalWeight));
+                $('#soTotalWeightTon').text(fmt.format(totalWeight / 1000));
+                $('#soSummaryBox').removeClass('d-none');
+            } else {
+                $('#soSummaryBox').addClass('d-none');
+            }
+        }
+
+        let searchTimer = null;
+        $searchInput.on('input', function () {
+            const val = $(this).val();
+            const trimmed = val.trim();
+
+            if (trimmed !== '') {
+                $exportBtn.attr('href', baseExportUrl + '?search=' + encodeURIComponent(trimmed));
+            } else {
+                $exportBtn.attr('href', baseExportUrl);
+            }
+
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function () {
+                const dt = getDt();
+                if (dt) {
+                    dt.draw();
+                }
+                updateSoSummary();
+            }, 100);
+        });
+
+        $('#dataTable').on('draw.dt', updateSoSummary);
+    });
 </script>
 @endpush

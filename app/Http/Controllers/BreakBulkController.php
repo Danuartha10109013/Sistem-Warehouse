@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\BreakBulkDataExport;
 use App\Exports\BreakBulkScanExport;
 use App\Exports\BreakBulkTemplateExport;
 use App\Imports\BreakBulkImport;
@@ -459,6 +460,38 @@ class BreakBulkController extends Controller
     {
         $fileName = 'Template_Import_Break_Bulk.xlsx';
         return Excel::download(new BreakBulkTemplateExport(), $fileName);
+    }
+
+    // [TAG: EXPORT DATA BREAK BULK] Export daftar data break bulk ke Excel (mendukung filter pencarian)
+    public function exportTambahData(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        $query = BreakBulk::orderBy('id', 'desc');
+        if ($search !== '') {
+            $hasExactNoSo = BreakBulk::whereRaw('LOWER(TRIM(no_so)) = ?', [strtolower($search)])->exists();
+            if ($hasExactNoSo) {
+                $query->whereRaw('LOWER(TRIM(no_so)) = ?', [strtolower($search)]);
+            } else {
+                $query->where(function ($q) use ($search) {
+                    $q->where('atribut', 'like', "%{$search}%")
+                      ->orWhere('product', 'like', "%{$search}%")
+                      ->orWhere('no_so', 'like', "%{$search}%");
+                });
+            }
+        }
+
+        $data = $query->get();
+        if ($data->isEmpty()) {
+            return redirect()->route('break-bulk.tambah-data')->with('error', 'Tidak ada data Break Bulk untuk diexport.');
+        }
+
+        $totalItems  = $data->count();
+        $totalWeight = $data->sum('weight');
+        $suffix      = $search !== '' ? '_Filter' : '';
+        $fileName    = 'Daftar_Data_Break_Bulk' . $suffix . '_' . date('Ymd_His') . '.xlsx';
+
+        return Excel::download(new BreakBulkDataExport($data, $totalItems, $totalWeight, $search), $fileName);
     }
 
     // [TAG: HALAMAN MASTER DATA] Master Data (Grouping, POD, Lokasi)

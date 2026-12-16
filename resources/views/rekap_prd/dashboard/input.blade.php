@@ -20,24 +20,26 @@
         <div class="col-lg-6 col-md-12 mb-3 mb-lg-0">
             <div class="card shadow-sm border-0 h-100" style="border-radius: 16px;">
                 <div class="card-body p-3 d-flex flex-column">
-                    <h5 class="fw-bold mb-3" style="color: #1e293b; font-size: 1.1rem;">Form Import Harian</h5>
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <h5 class="fw-bold mb-0" id="formTitle" style="color: #1e293b; font-size: 1.1rem;">Form Import Harian</h5>
+                        <div class="d-inline-flex p-1" style="background-color: #f1f5f9; border-radius: 8px;">
+                            <button type="button" id="btnModeHarian" onclick="setModeInput('harian')" class="btn btn-sm border-0 fw-semibold px-3 py-1" style="background-color: #ffffff; color: #135b9f; border-radius: 6px; font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">Harian</button>
+                            <button type="button" id="btnModeBulanan" onclick="setModeInput('bulanan')" class="btn btn-sm border-0 fw-semibold px-3 py-1" style="background-color: transparent; color: #64748b; border-radius: 6px; font-size: 12px;">1 Bulan</button>
+                        </div>
+                    </div>
                     <form action="{{ route('rekap-prd.store') }}" method="POST" enctype="multipart/form-data" class="d-flex flex-column flex-grow-1">
                         @csrf
-                        <div class="mb-2">
-                            <label class="form-label fw-semibold" style="color: #475569; font-size: 13px; margin-bottom: 4px;">Pilih Tanggal</label>
-                            <input type="date" name="tanggal" value="{{ date('Y-m-d') }}" required class="form-control form-control-sm" style="border-radius: 6px;">
+                        <input type="hidden" name="mode_input" id="mode_input" value="harian">
+                        <div id="modeInfo" class="alert alert-info py-2 px-3 mb-2" style="font-size: 12px; border-radius: 6px;">
+                            Tanggal otomatis dibaca dari kolom <strong>Coil Cut Time</strong> (PRD) &amp; kolom tanggal (TML). Nilai PRD diambil dari kolom <strong>Weight</strong>.
                         </div>
                         <div class="mb-2">
                             <label class="form-label fw-semibold" style="color: #475569; font-size: 13px; margin-bottom: 4px;">File Hasil PRD (.xlsx)</label>
                             <input type="file" name="file_prd" accept=".xlsx,.xls,.csv" required class="form-control form-control-sm" style="border-radius: 6px;">
                         </div>
-                        <div class="mb-2">
+                        <div class="mb-3">
                             <label class="form-label fw-semibold" style="color: #475569; font-size: 13px; margin-bottom: 4px;">File Pengeluaran TML (.xlsx)</label>
                             <input type="file" name="file_tml" accept=".xlsx,.xls,.csv" required class="form-control form-control-sm" style="border-radius: 6px;">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold" style="color: #475569; font-size: 13px; margin-bottom: 4px;">File Pengeluaran TTL (.xlsx)</label>
-                            <input type="file" name="file_ttl" accept=".xlsx,.xls,.csv" required class="form-control form-control-sm" style="border-radius: 6px;">
                         </div>
                         <div class="mt-auto">
                             <button type="submit" class="btn text-white w-100 py-1 fw-semibold" style="background-color: #135b9f; border-color: #135b9f; border-radius: 6px; font-size: 14px;">
@@ -69,10 +71,6 @@
                                     <tr>
                                         <th class="bg-light px-3 py-2 align-middle">Pengeluaran TML</th>
                                         <td class="px-3 py-2 align-middle" style="color: #A22C29;">{{ number_format($latestInput->pengeluaran_tml, 0, ',', '.') }}</td>
-                                    </tr>
-                                    <tr>
-                                        <th class="bg-light px-3 py-2 align-middle">Pengeluaran TTL</th>
-                                        <td class="px-3 py-2 align-middle" style="color: #A22C29;">{{ number_format($latestInput->pengeluaran_ttl, 0, ',', '.') }}</td>
                                     </tr>
                                     <tr>
                                         <th class="bg-light px-3 py-2 align-middle">Sisa Stock</th>
@@ -125,6 +123,38 @@
 @endsection
 
 @push('scripts')
+<script>
+function setModeInput(mode) {
+    const modeInput = document.getElementById('mode_input');
+    const formTitle = document.getElementById('formTitle');
+    const btnHarian = document.getElementById('btnModeHarian');
+    const btnBulanan = document.getElementById('btnModeBulanan');
+
+    modeInput.value = mode;
+
+    if (mode === 'bulanan') {
+        formTitle.textContent = 'Form Import 1 Bulan';
+
+        btnBulanan.style.backgroundColor = '#ffffff';
+        btnBulanan.style.color = '#135b9f';
+        btnBulanan.style.boxShadow = '0 1px 3px rgba(0,0,0,0.1)';
+
+        btnHarian.style.backgroundColor = 'transparent';
+        btnHarian.style.color = '#64748b';
+        btnHarian.style.boxShadow = 'none';
+    } else {
+        formTitle.textContent = 'Form Import Harian';
+
+        btnHarian.style.backgroundColor = '#ffffff';
+        btnHarian.style.color = '#135b9f';
+        btnHarian.style.boxShadow = '0 1px 3px rgba(0,0,0,0.1)';
+
+        btnBulanan.style.backgroundColor = 'transparent';
+        btnBulanan.style.color = '#64748b';
+        btnBulanan.style.boxShadow = 'none';
+    }
+}
+</script>
 @if($latestInput && $akumulasiBulanIni)
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>

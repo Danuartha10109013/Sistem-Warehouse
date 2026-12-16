@@ -1213,6 +1213,7 @@ Route::group(['prefix' => 'break-bulk', 'middleware' => ['Setting-Break-Bulk'], 
 
     // Menu Tambah Data (Excel)
     Route::get('/tambah-data', [BreakBulkController::class, 'tambahData'])->name('tambah-data');
+    Route::get('/tambah-data/export-excel', [BreakBulkController::class, 'exportTambahData'])->name('tambah-data.export-excel');
     Route::post('/import', [BreakBulkController::class, 'importExcel'])->name('import');
     Route::delete('/destroy/{id}', [BreakBulkController::class, 'destroy'])->name('destroy');
     Route::delete('/destroy-all', [BreakBulkController::class, 'destroyAll'])->name('destroy-all');

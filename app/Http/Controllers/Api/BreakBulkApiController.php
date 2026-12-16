@@ -411,6 +411,12 @@ class BreakBulkApiController extends Controller
             )
             ->get();
 
+        $scans->each(function ($item) {
+            if (!empty($item->no_so)) {
+                $item->atribut = $item->atribut . ' | ' . $item->no_so;
+            }
+        });
+
         $grouped = $scans->groupBy('trailer');
         $trailerCaps = BreakBulkTrailer::pluck('max_tonase', 'trailer');
 
