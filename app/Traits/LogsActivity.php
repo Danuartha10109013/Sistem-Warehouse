@@ -65,6 +65,7 @@ trait LogsActivity
             'ShipD' => 'Ship Mark (D)',
             'ShipE' => 'Ship Mark (E)',
             'ShipF' => 'Ship Mark (F)',
+            'ShipG' => 'Ship Mark (G)',
             'Shipment' => 'Ship Mark / Shipment',
             'MapCoil' => 'Mapping',
             'MapCoilTruck' => 'Mapping Truk',

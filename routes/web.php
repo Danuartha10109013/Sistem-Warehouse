@@ -32,6 +32,7 @@ use App\Http\Controllers\ShippmentC;
 use App\Http\Controllers\ShippmentD;
 use App\Http\Controllers\ShippmentE;
 use App\Http\Controllers\ShippmentF;
+use App\Http\Controllers\ShippmentG;
 use App\Http\Controllers\ShipmarkSearchController;
 use App\Http\Controllers\SIKController;
 use App\Http\Controllers\SupplyController;
@@ -529,6 +530,19 @@ Route::middleware([AutoLogout::class])->group(function () {
                 Route::get('/printone/{id}',[ShippmentE::class,'printone'])->name('shipment-e-printone');
                 Route::post('/add-excel-a',[ShippmentE::class,'store'])->name('add-shippmente-excel');
             });
+            Route::prefix('ShipmentG')->group(function () {
+                Route::get('/', [ShippmentG::class, 'index'])->name('shipment-g');
+                Route::get('/add', [ShippmentG::class, 'create'])->name('shipment-g-add');
+                Route::post('/store', [ShippmentG::class, 'store'])->name('shipment-g-store');
+                Route::get('/template', [ShippmentG::class, 'template'])->name('shipment-g-template');
+                Route::post('/import', [ShippmentG::class, 'import'])->name('shipment-g-import');
+                Route::get('/show/{shipment}', [ShippmentG::class, 'show'])->name('shipment-g-show');
+                Route::get('/edit/{shipment}', [ShippmentG::class, 'edit'])->name('shipment-g-edit');
+                Route::put('/update/{shipment}', [ShippmentG::class, 'update'])->name('shipment-g-update');
+                Route::delete('/delete/{shipment}', [ShippmentG::class, 'destroy'])->name('shipment-g-delete');
+                Route::get('/print/{shipment}', [ShippmentG::class, 'print'])->name('shipment-g-print');
+                Route::get('/printone/{shipment}', [ShippmentG::class, 'printOne'])->name('shipment-g-printone');
+            });
             Route::prefix('ShipmentF')->group(function () {
                 Route::get('/', [ShippmentF::class, 'index'])->name('shipment-f');
                 Route::get('/add', [ShippmentF::class, 'create'])->name('shipment-f-add');
@@ -612,6 +626,19 @@ Route::middleware([AutoLogout::class])->group(function () {
                 Route::post('/add-excel-a',[ShippmentD::class,'store'])->name('add-shippmentd-excel');
             });
 
+            Route::prefix('ShipmentG')->group(function () {
+                Route::get('/', [ShippmentG::class, 'index'])->name('shipment-g');
+                Route::get('/add', [ShippmentG::class, 'create'])->name('shipment-g-add');
+                Route::post('/store', [ShippmentG::class, 'store'])->name('shipment-g-store');
+                Route::get('/template', [ShippmentG::class, 'template'])->name('shipment-g-template');
+                Route::post('/import', [ShippmentG::class, 'import'])->name('shipment-g-import');
+                Route::get('/show/{shipment}', [ShippmentG::class, 'show'])->name('shipment-g-show');
+                Route::get('/edit/{shipment}', [ShippmentG::class, 'edit'])->name('shipment-g-edit');
+                Route::put('/update/{shipment}', [ShippmentG::class, 'update'])->name('shipment-g-update');
+                Route::delete('/delete/{shipment}', [ShippmentG::class, 'destroy'])->name('shipment-g-delete');
+                Route::get('/print/{shipment}', [ShippmentG::class, 'print'])->name('shipment-g-print');
+                Route::get('/printone/{shipment}', [ShippmentG::class, 'printOne'])->name('shipment-g-printone');
+            });
             Route::prefix('ShipmentF')->group(function () {
                 Route::get('/', [ShippmentF::class, 'index'])->name('shipment-f');
                 Route::get('/add', [ShippmentF::class, 'create'])->name('shipment-f-add');
