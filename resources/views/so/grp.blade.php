@@ -5,6 +5,7 @@
 @section('content')
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 
         @if(session('success'))
         <script>
@@ -234,6 +235,17 @@
     <button id="btnSelisih" class="btn btn-outline-warning rounded-pill px-3">Selisih</button>
 </div>
 
+<div class="row g-2 mb-3">
+    <div class="col-12 col-md-8">
+        <input type="search" id="searchGRP" class="form-control" placeholder="Cari semua kolom (minimal 3 karakter)" aria-label="Cari semua kolom tabel GRP">
+    </div>
+    <div class="col-12 col-md-4">
+        <button type="button" id="exportGRP" class="btn btn-success w-100">
+            <i class="fa fa-file-excel me-2"></i> Export Excel
+        </button>
+    </div>
+</div>
+
 <div class="card">
     <div class="card-header">
         Data Stock | Total
@@ -308,7 +320,21 @@
 
 <!-- JAVASCRIPT SWITCH MODE -->
 <script>
+    let modeGRP = 'belum';
+
+    function filterTabelGRP() {
+        const search = document.getElementById('searchGRP').value.trim().toLocaleLowerCase();
+        document.querySelectorAll('#dataTable tbody tr').forEach(row => {
+            const sesuaiMode = row.classList.contains('row-' + modeGRP);
+            const sesuaiPencarian = search.length < 3 || Array.from(row.cells).some(cell =>
+                cell.style.display !== 'none' && cell.textContent.toLocaleLowerCase().includes(search)
+            );
+            row.style.display = sesuaiMode && sesuaiPencarian ? 'table-row' : 'none';
+        });
+    }
+
     function aktifkanModeBelum() {
+        modeGRP = 'belum';
         document.getElementById("btnBelum").classList.remove("btn-outline-danger");
         document.getElementById("btnBelum").classList.add("btn-danger");
         document.getElementById("btnSudah").classList.remove("btn-success");
@@ -327,9 +353,11 @@
             totalSudah.style.display = "none";
             totalSelisih.style.display = "none";
         }
+        filterTabelGRP();
     }
 
     function aktifkanModeSudah() {
+        modeGRP = 'sudah';
         document.getElementById("btnSudah").classList.remove("btn-outline-success");
         document.getElementById("btnSudah").classList.add("btn-success");
         document.getElementById("btnBelum").classList.remove("btn-danger");
@@ -348,9 +376,11 @@
             totalSudah.style.display = "inline";
             totalSelisih.style.display = "none";
         }
+        filterTabelGRP();
     }
 
     function aktifkanModeSelisih() {
+        modeGRP = 'selisih';
         document.getElementById("btnSelisih").classList.remove("btn-outline-warning");
         document.getElementById("btnSelisih").classList.add("btn-warning");
         document.getElementById("btnBelum").classList.remove("btn-danger");
@@ -369,7 +399,30 @@
             totalSudah.style.display = "none";
             totalSelisih.style.display = "inline";
         }
+        filterTabelGRP();
     }
+
+    document.getElementById('searchGRP').addEventListener('input', filterTabelGRP);
+    document.getElementById('exportGRP').addEventListener('click', function () {
+        if (typeof XLSX === 'undefined') {
+            alert('Fitur export Excel gagal dimuat. Periksa koneksi internet Anda.');
+            return;
+        }
+
+        const table = document.getElementById('dataTable');
+        const headers = Array.from(table.tHead.rows[0].cells);
+        const visibleColumns = headers.map((cell, index) => cell.style.display !== 'none' ? index : -1)
+            .filter(index => index !== -1);
+        const rows = [visibleColumns.map(index => headers[index].textContent.trim())];
+        table.querySelectorAll('tbody tr').forEach(row => {
+            if (row.style.display !== 'none') {
+                rows.push(visibleColumns.map(index => row.cells[index].innerText.trim()));
+            }
+        });
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Stock GRP');
+        XLSX.writeFile(workbook, 'Stock_GRP_' + modeGRP + '.xlsx');
+    });
 
     window.addEventListener("load", aktifkanModeBelum);
 
