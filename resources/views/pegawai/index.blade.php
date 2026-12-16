@@ -201,7 +201,7 @@
         <div class="col-md-12">
             <a href="{{ route(Auth::user()->role == 0 ? 'Ship-Mark.admin.shipment-g' : 'Ship-Mark.pegawai.shipment-g') }}">
                 <div class="iq-card iq-card-block iq-card-stretch"><div class="iq-card-body d-flex align-items-center justify-content-between">
-                    <div><h2>Shipment G</h2><p class="fontsize-sm m-0">Generate Shipping Mark Type G</p></div>
+                    <div><img class="img-fluid" style="width: 50%; max-height: 240px; object-fit: contain; object-position: left;" src="{{ asset('G.svg') }}" alt="Contoh template Shipping Mark Shipment G"><h2>Shipment G</h2><p class="fontsize-sm m-0">Generate Shipping Mark Type G</p></div>
                     <div class="rounded-circle iq-card-icon iq-bg-dark"><i class="ri-refund-line"></i></div>
                 </div></div>
             </a>

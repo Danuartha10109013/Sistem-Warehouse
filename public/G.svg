@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="385" viewBox="0 0 900 385" role="img" aria-labelledby="title desc">
+  <title id="title">Contoh Shipping Mark Shipment G</title>
+  <desc id="desc">Contoh label berisi unicode, POD, spec, size, heat no, nama perusahaan dan negara asal, dengan Attribute dan SO di luar bingkai.</desc>
+  <rect width="900" height="385" fill="#fff"/>
+  <rect x="41" y="17" width="818" height="330" fill="none" stroke="#111" stroke-width="3"/>
+  <path d="M41 56H859" stroke="#111" stroke-width="3"/>
+  <g fill="#111" font-family="Arial, Helvetica, sans-serif">
+    <text x="450" y="45" text-anchor="middle" font-size="25" font-weight="700">SHIPPING MARK</text>
+    <g font-size="18">
+      <text x="49" y="80">HP00038095</text>
+      <text x="49" y="116">VCR BC</text>
+      <text x="49" y="152">NEXIUM STEEL</text>
+      <text x="49" y="188">0.0580 x 45.250</text>
+      <text x="49" y="224">SK19610</text>
+      <text x="49" y="270">PT TATAMETAL LESTARI</text>
+      <text x="49" y="327">MADE IN INDONESIA</text>
+    </g>
+    <text x="878" y="365" text-anchor="end" font-size="14">SOX26-26045-1 | CL001</text>
+  </g>
+</svg>
