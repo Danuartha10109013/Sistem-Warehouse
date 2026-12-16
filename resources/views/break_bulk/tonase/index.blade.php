@@ -174,6 +174,7 @@
                                 <th style="width: 60px;">NO</th>
                                 <th>NOMOR TRAILER</th>
                                 <th class="text-end" style="width: 220px;">TONASE</th>
+                                <th style="width: 240px;">KAPASITAS</th>
                                 <th class="text-center" style="width: 140px;">AKSI</th>
                             </tr>
                         </thead>
@@ -191,6 +192,25 @@
                                         {{ number_format($t->total_weight / 1000, 2, ',', '.') }}
                                     </span>
                                     <span class="badge bg-success-subtle text-success ms-1">Ton</span>
+                                </td>
+                                <td>
+                                    @if($t->max_tonase)
+                                        @php
+                                            $pct = min(100, $t->persentase ?? 0);
+                                            $barClass = $t->persentase >= 100 ? 'bg-danger' : ($t->persentase >= 85 ? 'bg-warning' : 'bg-success');
+                                            $badgeClass = $t->persentase > 100 ? 'bg-danger-subtle text-danger' : ($t->persentase >= 100 ? 'bg-danger-subtle text-danger' : ($t->persentase >= 85 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-success-subtle text-success'));
+                                            $statusText = $t->persentase > 100 ? 'OVER' : ($t->persentase >= 100 ? 'PENUH' : 'AMAN');
+                                        @endphp
+                                        <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 12px;">
+                                            <span class="fw-semibold text-dark font-monospace">Maks: {{ number_format($t->max_tonase, 2, ',', '.') }} Ton</span>
+                                            <span class="badge {{ $badgeClass }} fw-bold">{{ $statusText }} ({{ $t->persentase }}%)</span>
+                                        </div>
+                                        <div class="progress" style="height: 7px; border-radius: 10px;">
+                                            <div class="progress-bar {{ $barClass }}" role="progressbar" style="width: {{ $pct }}%;" aria-valuenow="{{ $pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                        </div>
+                                    @else
+                                        <span class="text-muted small">Belum diset</span>
+                                    @endif
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalDetailTrailer{{ $loop->iteration }}" style="border-radius: 8px; font-weight: 600; padding: 6px 14px;">

@@ -1209,6 +1209,7 @@ Route::group(['prefix' => 'break-bulk', 'middleware' => ['Setting-Break-Bulk'], 
     Route::delete('/scan/destroy/{id}', [BreakBulkController::class, 'destroyScan'])->name('scan.destroy');
     Route::delete('/scan/destroy-all', [BreakBulkController::class, 'destroyAllScan'])->name('scan.destroy-all');
     Route::get('/cek-atribut/{atribut}', [BreakBulkController::class, 'cekAtribut'])->name('cek-atribut');
+    Route::get('/cek-trailer/{trailer}', [BreakBulkController::class, 'cekTrailer'])->name('cek-trailer');
 
     // Menu Tambah Data (Excel)
     Route::get('/tambah-data', [BreakBulkController::class, 'tambahData'])->name('tambah-data');

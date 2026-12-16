@@ -4,7 +4,7 @@
 
 @php
     $activeTab = request('tab', 'grouping');
-    if (!in_array($activeTab, ['grouping', 'pod', 'lokasi'])) {
+    if (!in_array($activeTab, ['grouping', 'pod', 'lokasi', 'kapasitas'])) {
         $activeTab = 'grouping';
     }
 @endphp
@@ -53,6 +53,12 @@
                     <button class="nav-link {{ $activeTab === 'lokasi' ? 'active' : '' }} fw-bold text-dark d-flex align-items-center gap-2" id="lokasi-tab" data-bs-toggle="tab" data-bs-target="#tabLokasi" data-tab-name="lokasi" type="button" role="tab" style="padding: 10px 18px; white-space: nowrap;">
                         <i class="fas fa-map-marker-alt text-danger"></i>
                         <span>Lokasi ({{ $lokasis->count() }})</span>
+                    </button>
+                </li>
+                <li class="nav-item flex-shrink-0" role="presentation">
+                    <button class="nav-link {{ $activeTab === 'kapasitas' ? 'active' : '' }} fw-bold text-dark d-flex align-items-center gap-2" id="kapasitas-tab" data-bs-toggle="tab" data-bs-target="#tabKapasitas" data-tab-name="kapasitas" type="button" role="tab" style="padding: 10px 18px; white-space: nowrap;">
+                        <i class="fas fa-weight-hanging text-warning"></i>
+                        <span>Kapasitas Trailer ({{ $kapasitas->count() }})</span>
                     </button>
                 </li>
             </ul>
@@ -175,6 +181,45 @@
                         </table>
                     </div>
                 </div>
+
+                <!-- TAB 4: KAPASITAS TRAILER -->
+                <div class="tab-pane fade {{ $activeTab === 'kapasitas' ? 'show active' : '' }}" id="tabKapasitas" role="tabpanel">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="text-muted small">Pilihan batas maksimal tonase per trailer (satuan Ton):</span>
+                    </div>
+                    <div class="table-responsive" style="-webkit-overflow-scrolling: touch;">
+                        <table class="table table-hover align-middle mb-0 text-nowrap">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 60px;">No</th>
+                                    <th>Kapasitas Maksimal</th>
+                                    <th>Keterangan</th>
+                                    <th class="text-center" style="width: 100px;">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($kapasitas as $idx => $k)
+                                <tr>
+                                    <td class="fw-semibold text-muted">{{ $idx + 1 }}</td>
+                                    <td><span class="badge bg-light text-warning-emphasis border border-warning-subtle px-3 py-2 fw-bold font-monospace fs-6">{{ $k->nama }} Ton</span></td>
+                                    <td class="text-muted">{{ $k->keterangan ?: '-' }}</td>
+                                    <td class="text-center">
+                                        <form id="deleteMaster{{ $k->id }}" action="{{ route('break-bulk.master-data.destroy', $k->id) }}" method="POST" class="d-inline">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="button" class="action-icon-btn delete-button" onclick="confirmDeleteMaster('{{ $k->id }}', '{{ $k->nama }} Ton')">
+                                                <i class="ti ti-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                @empty
+                                <tr><td colspan="4" class="text-center py-4 text-muted">Belum ada data kapasitas trailer.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -199,11 +244,12 @@
                             <option value="grouping">Grouping</option>
                             <option value="pod">POD (Pelabuhan Tujuan)</option>
                             <option value="lokasi">Lokasi / Bay</option>
+                            <option value="kapasitas">Kapasitas Trailer (Ton)</option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark">Nama Opsi: <span class="text-danger">*</span></label>
-                        <input type="text" name="nama" class="form-control font-monospace fw-bold" placeholder="Contoh: CR NON OIL, HOUSTON, TB-1" required style="border-radius: 8px; height: 44px;">
+                        <input type="text" name="nama" id="modalNamaInput" class="form-control font-monospace fw-bold" placeholder="Contoh: CR NON OIL, HOUSTON, TB-1" required style="border-radius: 8px; height: 44px;">
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark">Keterangan: (Opsional)</label>

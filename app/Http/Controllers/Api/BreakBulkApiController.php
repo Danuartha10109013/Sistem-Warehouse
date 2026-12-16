@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BreakBulk;
 use App\Models\BreakBulkMaster;
 use App\Models\BreakBulkScan;
+use App\Models\BreakBulkTrailer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -43,9 +44,12 @@ class BreakBulkApiController extends Controller
      */
     public function masterOptions()
     {
-        $grouping = BreakBulkMaster::where('kategori', 'grouping')->orderBy('nama')->pluck('nama');
-        $pod      = BreakBulkMaster::where('kategori', 'pod')->orderBy('nama')->pluck('nama');
-        $lokasi   = BreakBulkMaster::where('kategori', 'lokasi')->orderBy('nama')->pluck('nama');
+        $grouping  = BreakBulkMaster::where('kategori', 'grouping')->orderBy('nama')->pluck('nama');
+        $pod       = BreakBulkMaster::where('kategori', 'pod')->orderBy('nama')->pluck('nama');
+        $lokasi    = BreakBulkMaster::where('kategori', 'lokasi')->orderBy('nama')->pluck('nama');
+        $kapasitas = BreakBulkMaster::where('kategori', 'kapasitas')
+            ->orderByRaw('CAST(nama AS DECIMAL(8,2)) ASC')
+            ->pluck('nama');
 
         // Jika master masih kosong di database, berikan fallback default
         if ($grouping->isEmpty()) {
@@ -57,13 +61,17 @@ class BreakBulkApiController extends Controller
         if ($lokasi->isEmpty()) {
             $lokasi = collect(['TB-1', 'TB-2', 'TB-3', 'WH-A']);
         }
+        if ($kapasitas->isEmpty()) {
+            $kapasitas = collect(['20', '30', '40']);
+        }
 
         return response()->json([
             'success' => true,
             'data' => [
-                'grouping' => $grouping,
-                'pod'      => $pod,
-                'lokasi'   => $lokasi,
+                'grouping'  => $grouping,
+                'pod'       => $pod,
+                'lokasi'    => $lokasi,
+                'kapasitas' => $kapasitas,
             ],
         ]);
     }
@@ -151,22 +159,51 @@ class BreakBulkApiController extends Controller
     }
 
     /**
+     * Cek setting maksimal tonase & total berat terisi per trailer
+     */
+    public function cekTrailer($trailer)
+    {
+        $cleanTrailer = trim($trailer);
+        $trailerSetting = BreakBulkTrailer::where('trailer', $cleanTrailer)->first();
+
+        $summary = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+            ->where('break_bulk_scans.trailer', $cleanTrailer)
+            ->selectRaw('COUNT(*) as total_koil, COALESCE(SUM(COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)), 0) as current_weight_kg')
+            ->first();
+
+        $currentWeightKg = $summary ? (float) $summary->current_weight_kg : 0.0;
+        $totalKoil = $summary ? (int) $summary->total_koil : 0;
+
+        return response()->json([
+            'success'           => true,
+            'trailer'           => $cleanTrailer,
+            'has_setting'       => (bool) $trailerSetting,
+            'max_tonase'        => $trailerSetting ? (float) $trailerSetting->max_tonase : null,
+            'current_weight_kg' => $currentWeightKg,
+            'current_tonase'    => round($currentWeightKg / 1000, 2),
+            'total_koil'        => $totalKoil,
+        ]);
+    }
+
+    /**
      * Simpan / Update Hasil Scan Operator secara langsung (Online mode)
      */
     public function storeScan(Request $request)
     {
         $request->validate([
-            'atribut'  => 'required|string',
-            'trailer'  => 'required|string',
-            'weight'   => 'nullable|numeric',
-            'product'  => 'nullable|string',
-            'grouping' => 'required|string',
-            'pod'      => 'required|string',
-            'lokasi'   => 'required|string',
-            'no_so'    => 'nullable|string',
+            'atribut'    => 'required|string',
+            'trailer'    => 'required|string',
+            'max_tonase' => 'nullable|numeric|min:0.1',
+            'weight'     => 'nullable|numeric',
+            'product'    => 'nullable|string',
+            'grouping'   => 'required|string',
+            'pod'        => 'required|string',
+            'lokasi'     => 'required|string',
+            'no_so'      => 'nullable|string',
         ]);
 
         $cleanAttr = trim($request->atribut);
+        $trailerNo = trim($request->trailer);
         $breakBulkItem = BreakBulk::where('atribut', $cleanAttr)->first();
 
         $weight = $breakBulkItem && $breakBulkItem->weight > 0
@@ -182,6 +219,51 @@ class BreakBulkApiController extends Controller
             : ($breakBulkItem ? $breakBulkItem->no_so : null);
 
         $existingScan = BreakBulkScan::where('atribut', $cleanAttr)->first();
+
+        $maxTonase = $request->filled('max_tonase')
+            ? (float) $request->max_tonase
+            : BreakBulkTrailer::where('trailer', $trailerNo)->value('max_tonase');
+
+        if ($maxTonase && (float) $maxTonase > 0) {
+            $maxTonase = (float) $maxTonase;
+            $maxWeightKg = $maxTonase * 1000;
+
+            $currentWeightKg = (float) BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+                ->where('break_bulk_scans.trailer', $trailerNo)
+                ->selectRaw('COALESCE(SUM(COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)), 0) as total_kg')
+                ->value('total_kg');
+
+            if ($existingScan && trim((string) $existingScan->trailer) === $trailerNo) {
+                $oldWeightKg = $breakBulkItem && $breakBulkItem->weight > 0
+                    ? (float) $breakBulkItem->weight
+                    : (float) $existingScan->weight;
+                $currentWeightKg = max(0, $currentWeightKg - $oldWeightKg);
+            }
+
+            $effectiveWeightKg = ($existingScan && $weight <= 0) ? (float) $existingScan->weight : $weight;
+            $projectedWeightKg = $currentWeightKg + $effectiveWeightKg;
+
+            if ($projectedWeightKg > $maxWeightKg) {
+                $sisaTon = max(0, ($maxWeightKg - $currentWeightKg) / 1000);
+                $terisiTon = $currentWeightKg / 1000;
+                $koilTon = $effectiveWeightKg / 1000;
+
+                return response()->json([
+                    'success' => false,
+                    'message' => "Trailer {$trailerNo} melebihi kapasitas maksimal (" . number_format($maxTonase, 2, ',', '.') . " Ton). " .
+                        "Terisi: " . number_format($terisiTon, 2, ',', '.') . " Ton, " .
+                        "Koil ini: " . number_format($koilTon, 2, ',', '.') . " Ton, " .
+                        "Sisa: " . number_format($sisaTon, 2, ',', '.') . " Ton.",
+                ], 422);
+            }
+        }
+
+        if ($request->filled('max_tonase')) {
+            BreakBulkTrailer::updateOrCreate(
+                ['trailer' => $trailerNo],
+                ['max_tonase' => (float) $request->max_tonase]
+            );
+        }
         $userName = Auth::check() ? Auth::user()->name : 'Mobile Operator';
 
         if ($existingScan) {
@@ -330,11 +412,21 @@ class BreakBulkApiController extends Controller
             ->get();
 
         $grouped = $scans->groupBy('trailer');
-        $trailers = $grouped->map(function ($items, $trailerNo) {
+        $trailerCaps = BreakBulkTrailer::pluck('max_tonase', 'trailer');
+
+        $trailers = $grouped->map(function ($items, $trailerNo) use ($trailerCaps) {
+            $totalWeight = (float) $items->sum('weight');
+            $maxTonase = isset($trailerCaps[$trailerNo]) ? (float) $trailerCaps[$trailerNo] : null;
+            $persentase = ($maxTonase && $maxTonase > 0)
+                ? round(($totalWeight / ($maxTonase * 1000)) * 100, 1)
+                : null;
+
             return [
                 'trailer'      => (string) $trailerNo,
                 'total_koil'   => $items->count(),
-                'total_weight' => (float) $items->sum('weight'),
+                'total_weight' => $totalWeight,
+                'max_tonase'   => $maxTonase,
+                'persentase'   => $persentase,
                 'pods'         => $items->pluck('pod')->filter()->unique()->values()->all(),
                 'groupings'    => $items->pluck('grouping')->filter()->unique()->values()->all(),
                 'lokasis'      => $items->pluck('lokasi')->filter()->unique()->values()->all(),

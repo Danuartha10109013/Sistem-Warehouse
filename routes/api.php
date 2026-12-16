@@ -125,6 +125,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/master-options', [BreakBulkApiController::class, 'masterOptions'])->name('api.break-bulk.master-options');
         Route::get('/catalog', [BreakBulkApiController::class, 'catalog'])->name('api.break-bulk.catalog');
         Route::get('/cek/{atribut}', [BreakBulkApiController::class, 'cekAtribut'])->name('api.break-bulk.cek');
+        Route::get('/cek-trailer/{trailer}', [BreakBulkApiController::class, 'cekTrailer'])->name('api.break-bulk.cek-trailer');
         Route::get('/scans', [BreakBulkApiController::class, 'scans'])->name('api.break-bulk.scans');
         Route::post('/scan', [BreakBulkApiController::class, 'storeScan'])->name('api.break-bulk.scan.store');
         Route::delete('/scan/{id}', [BreakBulkApiController::class, 'destroyScan'])->name('api.break-bulk.scan.destroy');

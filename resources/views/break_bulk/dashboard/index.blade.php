@@ -278,12 +278,28 @@
                             </div>
                         </div>
 
-                        <!-- 2. TRAILER -->
+                        <!-- 2. TRAILER & MAKS TONASE -->
                         <div class="col-12 col-md-6">
-                            <label class="form-label fw-bold text-dark mb-1">
-                                TRAILER <span class="text-danger">*</span>
-                            </label>
-                            <input type="text" name="trailer" id="inputTrailer" class="form-control font-monospace" placeholder="Nomor Trailer / Truk (Angka)" required inputmode="numeric" pattern="[0-9]*" oninput="this.value = this.value.replace(/[^0-9]/g, '')" style="border-radius: 8px; height: 44px;">
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label fw-bold text-dark mb-1">
+                                        TRAILER <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" name="trailer" id="inputTrailer" class="form-control font-monospace" placeholder="No. Trailer" required inputmode="numeric" pattern="[0-9]*" oninput="this.value = this.value.replace(/[^0-9]/g, '')" style="border-radius: 8px; height: 44px;">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label fw-bold text-dark mb-1">
+                                        MAKS TONASE <span class="text-danger">*</span>
+                                    </label>
+                                    <select name="max_tonase" id="selectMaxTonase" class="form-select fw-semibold" required style="border-radius: 8px; height: 44px;">
+                                        <option value="">-- Pilih --</option>
+                                        @foreach($kapasitasOptions as $kap)
+                                            <option value="{{ $kap }}">{{ $kap }} Ton</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                            <div id="trailerCapacityInfo" class="alert alert-light border py-1 px-2 mt-2 mb-0 d-none" style="border-radius: 8px; font-size: 12px;"></div>
                         </div>
 
                         <!-- 3. WEIGHT (Otomatis) -->
@@ -376,6 +392,8 @@
     document.addEventListener('DOMContentLoaded', function() {
         const inputAtribut = document.getElementById('inputAtribut');
         const inputTrailer = document.getElementById('inputTrailer');
+        const selectMaxTonase = document.getElementById('selectMaxTonase');
+        const trailerCapacityInfo = document.getElementById('trailerCapacityInfo');
         const inputWeight = document.getElementById('inputWeight');
         const inputProduct = document.getElementById('inputProduct');
         const inputNoSo = document.getElementById('inputNoSo');
@@ -387,6 +405,89 @@
         let html5QrCode = null;
         let isCameraActive = false;
         let timeout = null;
+        let trailerTimeout = null;
+        let currentTrailerWeightKg = 0;
+
+        function setSelectMaxTonaseValue(val) {
+            if (val === null || val === undefined || val === '') return;
+            const numVal = parseFloat(val);
+            let matched = false;
+            for (const opt of selectMaxTonase.options) {
+                if (opt.value && Math.abs(parseFloat(opt.value) - numVal) < 0.001) {
+                    selectMaxTonase.value = opt.value;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                const cleanLabel = Number.isInteger(numVal) ? String(numVal) : String(numVal);
+                const newOpt = new Option(`${cleanLabel} Ton`, cleanLabel, true, true);
+                selectMaxTonase.add(newOpt);
+            }
+        }
+
+        function evaluateCapacity() {
+            const trailerVal = inputTrailer.value.trim();
+            const maxTon = parseFloat(selectMaxTonase.value);
+            const koilWeightKg = parseFloat(inputWeight.value) || 0;
+
+            if (!trailerVal || isNaN(maxTon) || maxTon <= 0) {
+                trailerCapacityInfo.classList.add('d-none');
+                btnSubmitScan.disabled = false;
+                return;
+            }
+
+            const maxKg = maxTon * 1000;
+            const projectedKg = currentTrailerWeightKg + koilWeightKg;
+            const terisiTon = (currentTrailerWeightKg / 1000).toFixed(2);
+            const sisaTon = Math.max(0, (maxKg - currentTrailerWeightKg) / 1000).toFixed(2);
+
+            trailerCapacityInfo.classList.remove('d-none', 'alert-light', 'alert-success', 'alert-warning', 'alert-danger');
+
+            if (projectedKg > maxKg) {
+                trailerCapacityInfo.classList.add('alert-danger');
+                trailerCapacityInfo.innerHTML = `<i class="fas fa-exclamation-triangle me-1"></i><strong>PENUH / OVER!</strong> Terisi: <b>${terisiTon}</b> / ${maxTon} Ton. Koil ini (+${(koilWeightKg/1000).toFixed(2)} Ton) melebihi sisa (${sisaTon} Ton).`;
+                btnSubmitScan.disabled = true;
+            } else if (projectedKg >= maxKg * 0.85) {
+                trailerCapacityInfo.classList.add('alert-warning');
+                trailerCapacityInfo.innerHTML = `<i class="fas fa-info-circle me-1"></i>Terisi: <b>${terisiTon}</b> / ${maxTon} Ton &bull; Sisa: <b>${sisaTon} Ton</b>`;
+                btnSubmitScan.disabled = false;
+            } else {
+                trailerCapacityInfo.classList.add('alert-success');
+                trailerCapacityInfo.innerHTML = `<i class="fas fa-check-circle me-1"></i>Terisi: <b>${terisiTon}</b> / ${maxTon} Ton &bull; Sisa: <b>${sisaTon} Ton</b>`;
+                btnSubmitScan.disabled = false;
+            }
+        }
+
+        function lookupTrailer(val) {
+            const cleanTrailer = val.trim();
+            if (!cleanTrailer) {
+                currentTrailerWeightKg = 0;
+                trailerCapacityInfo.classList.add('d-none');
+                btnSubmitScan.disabled = false;
+                return;
+            }
+
+            fetch(`{{ url('/break-bulk/cek-trailer') }}/${encodeURIComponent(cleanTrailer)}`)
+                .then(res => res.json())
+                .then(res => {
+                    currentTrailerWeightKg = parseFloat(res.current_weight_kg) || 0;
+                    if (res.has_setting && res.max_tonase) {
+                        setSelectMaxTonaseValue(res.max_tonase);
+                    }
+                    evaluateCapacity();
+                })
+                .catch(() => {});
+        }
+
+        inputTrailer.addEventListener('input', function() {
+            clearTimeout(trailerTimeout);
+            trailerTimeout = setTimeout(() => lookupTrailer(this.value), 250);
+        });
+        inputTrailer.addEventListener('blur', function() {
+            lookupTrailer(this.value);
+        });
+        selectMaxTonase.addEventListener('change', evaluateCapacity);
 
         // Auto-focus input saat modal dibuka
         modalEl.addEventListener('shown.bs.modal', function () {
@@ -431,6 +532,7 @@
                             setStatus('info', '<i class="fas fa-sync-alt text-info"></i>', `Mode Pembaruan: Atribut sudah terdaftar di Trailer ${prevTrailer}. Menyimpan akan memperbarui data.`);
                             if (!inputTrailer.value && res.existing_scan.trailer) {
                                 inputTrailer.value = res.existing_scan.trailer;
+                                lookupTrailer(res.existing_scan.trailer);
                             }
                             if (btnSubmitScan) {
                                 btnSubmitScan.innerHTML = '<i class="fas fa-sync-alt"></i> <span>Perbarui Scan</span>';
@@ -455,6 +557,7 @@
                             setStatus('info', '<i class="fas fa-sync-alt text-info"></i>', `Mode Pembaruan: Atribut sudah terdaftar di Trailer ${prevTrailer}. Menyimpan akan memperbarui data.`);
                             if (!inputTrailer.value && res.existing_scan.trailer) {
                                 inputTrailer.value = res.existing_scan.trailer;
+                                lookupTrailer(res.existing_scan.trailer);
                             }
                             if (btnSubmitScan) {
                                 btnSubmitScan.innerHTML = '<i class="fas fa-sync-alt"></i> <span>Perbarui Scan</span>';
@@ -468,6 +571,7 @@
                             }
                         }
                     }
+                    evaluateCapacity();
                 })
                 .catch(() => {
                     setStatus('danger', '<i class="fas fa-exclamation-circle text-danger"></i>', 'Koneksi lookup gagal.');
