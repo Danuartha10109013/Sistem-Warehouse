@@ -183,6 +183,14 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="action-icons">
+                                        <button type="button" class="action-icon-btn edit-scan-button" title="Edit Baris Scan"
+                                            data-bs-toggle="modal" data-bs-target="#modalEditScan"
+                                            data-atribut="{{ $row->atribut }}" data-trailer="{{ $row->trailer }}"
+                                            data-weight="{{ $row->weight }}" data-product="{{ $row->product }}"
+                                            data-grouping="{{ $row->grouping }}" data-pod="{{ $row->pod }}"
+                                            data-no-so="{{ $row->no_so }}" data-lokasi="{{ $row->lokasi }}">
+                                            <i class="ti ti-edit"></i>
+                                        </button>
                                         <form id="deleteScanForm{{ $row->id }}" action="{{ route('break-bulk.scan.destroy', $row->id) }}" method="POST" class="d-inline">
                                             @csrf
                                             @method('DELETE')
@@ -216,6 +224,32 @@
                 </div>
             @endif
         </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalEditScan" tabindex="-1" aria-labelledby="modalEditScanLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form action="{{ route('break-bulk.scan.store') }}" method="POST" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalEditScanLabel">Edit Hasil Scan</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12"><label for="editAtribut" class="form-label">Atribut</label><input id="editAtribut" name="atribut" class="form-control" readonly></div>
+                    <input type="hidden" name="weight" id="editWeight">
+                    <input type="hidden" name="product" id="editProduct">
+                    <div class="col-6"><label for="editTrailer" class="form-label">Trailer</label><input id="editTrailer" name="trailer" class="form-control" required inputmode="numeric" pattern="[0-9]+"></div>
+                    <div class="col-6"><label for="editTonase" class="form-label">Maks Tonase</label><select id="editTonase" name="max_tonase" class="form-select" required><option value="">-- Pilih --</option>@foreach($kapasitasOptions as $kap)<option value="{{ $kap }}">{{ $kap }} Ton</option>@endforeach</select></div>
+                    <div class="col-6"><label for="editGrouping" class="form-label">Grouping</label><select id="editGrouping" name="grouping" class="form-select" required><option value="">-- Pilih --</option>@foreach($groupingOptions as $grp)<option value="{{ $grp }}">{{ $grp }}</option>@endforeach</select></div>
+                    <div class="col-6"><label for="editPod" class="form-label">POD</label><select id="editPod" name="pod" class="form-select" required><option value="">-- Pilih --</option>@foreach($podOptions as $pod)<option value="{{ $pod }}">{{ $pod }}</option>@endforeach</select></div>
+                    <div class="col-6"><label for="editNoSo" class="form-label">No SO</label><input id="editNoSo" name="no_so" class="form-control"></div>
+                    <div class="col-6"><label for="editLokasi" class="form-label">Lokasi</label><select id="editLokasi" name="lokasi" class="form-select" required><option value="">-- Pilih --</option>@foreach($lokasiOptions as $lok)<option value="{{ $lok }}">{{ $lok }}</option>@endforeach</select></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button type="submit" class="btn btn-primary">Simpan Perubahan</button></div>
+        </form>
     </div>
 </div>
 
@@ -390,6 +424,53 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        const editModal = document.getElementById('modalEditScan');
+        const editTrailer = document.getElementById('editTrailer');
+        const editTonase = document.getElementById('editTonase');
+        let editLookupSequence = 0;
+
+        function setEditSelect(select, value) {
+            value = value || '';
+            if (value && !Array.from(select.options).some(option => option.value === value)) {
+                select.add(new Option(value, value));
+            }
+            select.value = value;
+        }
+
+        function lookupEditTrailer() {
+            const trailer = editTrailer.value.trim();
+            const sequence = ++editLookupSequence;
+            editTonase.value = '';
+            if (!trailer) return;
+            fetch(`{{ url('/break-bulk/cek-trailer') }}/${encodeURIComponent(trailer)}`)
+                .then(response => {
+                    if (!response.ok) throw new Error('Lookup gagal');
+                    return response.json();
+                })
+                .then(data => {
+                    if (sequence !== editLookupSequence || editTrailer.value.trim() !== trailer) return;
+                    if (data.has_setting && data.max_tonase) {
+                        const match = Array.from(editTonase.options).find(option => option.value && Number(option.value) === Number(data.max_tonase));
+                        setEditSelect(editTonase, match ? match.value : String(data.max_tonase));
+                    }
+                })
+                .catch(() => {});
+        }
+
+        editModal.addEventListener('show.bs.modal', function(event) {
+            const data = event.relatedTarget.dataset;
+            document.getElementById('editAtribut').value = data.atribut;
+            editTrailer.value = data.trailer;
+            document.getElementById('editWeight').value = data.weight;
+            document.getElementById('editProduct').value = data.product;
+            document.getElementById('editNoSo').value = data.noSo;
+            setEditSelect(document.getElementById('editGrouping'), data.grouping);
+            setEditSelect(document.getElementById('editPod'), data.pod);
+            setEditSelect(document.getElementById('editLokasi'), data.lokasi);
+            lookupEditTrailer();
+        });
+        editTrailer.addEventListener('change', lookupEditTrailer);
+
         const inputAtribut = document.getElementById('inputAtribut');
         const inputTrailer = document.getElementById('inputTrailer');
         const selectMaxTonase = document.getElementById('selectMaxTonase');
