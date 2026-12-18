@@ -72,7 +72,7 @@ class PackingController extends Controller
         $chartYear = $request->input('chart_year', $latestDate ? Carbon::parse($latestDate)->format('Y') : now()->format('Y'));
 
         $data = $this->buildFilteredQuery($request)
-            ->orderBy('attribute', 'asc')
+            ->orderBy('date', 'desc')
             ->get();
 
         $chartData = $this->buildChartDataSql(
@@ -104,16 +104,18 @@ class PackingController extends Controller
             $query->where('date', '<=', $endDate);
         }
 
+        // [TAG: FILTER SEARCH] Filter pencarian pada seluruh kolom tabel
         if ($request->filled('search')) {
-            $search = trim($request->input('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('attribute', 'like', "%{$search}%")
-                    ->orWhere('group', 'like', "%{$search}%")
-                    ->orWhere('layout', 'like', "%{$search}%")
-                    ->orWhere('no_so', 'like', "%{$search}%")
-                    ->orWhere('kondisi', 'like', "%{$search}%")
-                    ->orWhere('date', 'like', "%{$search}%")
-                    ->orWhere('lainnya', 'like', "%{$search}%");
+            $search = '%' . $request->input('search') . '%';
+            $columns = [
+                'date', 'attribute', 'group', 'layout', 'no_so', 'kondisi',
+                'plastik', 'wrapping', 'impraboard', 'idod', 'pallet',
+                'bandazer', 'label', 'inner', 'outer', 'inerprotector', 'lainnya',
+            ];
+            $query->where(function ($q) use ($columns, $search) {
+                foreach ($columns as $col) {
+                    $q->orWhere($col, 'like', $search);
+                }
             });
         }
 
