@@ -138,8 +138,10 @@
             const params = new URLSearchParams();
             const startDate = document.getElementById("start_date")?.value;
             const endDate = document.getElementById("end_date")?.value;
+            const searchVal = document.getElementById("tableSearch")?.value?.trim();
             if (startDate) params.set("start_date", startDate);
             if (endDate) params.set("end_date", endDate);
+            if (searchVal) params.set("search", searchVal);
             params.set("chart_mode", currentChartMode);
             params.set("chart_month", document.getElementById("chartMonthPicker")?.value || "{{ $chartMonth }}");
             params.set("chart_year", document.getElementById("chartYearPicker")?.value || "{{ $chartYear }}");

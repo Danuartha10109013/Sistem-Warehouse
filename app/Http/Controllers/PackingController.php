@@ -72,7 +72,7 @@ class PackingController extends Controller
         $chartYear = $request->input('chart_year', $latestDate ? Carbon::parse($latestDate)->format('Y') : now()->format('Y'));
 
         $data = $this->buildFilteredQuery($request)
-            ->orderBy('date', 'desc')
+            ->orderBy('attribute', 'asc')
             ->get();
 
         $chartData = $this->buildChartDataSql(
@@ -102,6 +102,19 @@ class PackingController extends Controller
         } elseif ($request->filled('end_date')) {
             $endDate = Carbon::parse($request->end_date)->endOfDay();
             $query->where('date', '<=', $endDate);
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('attribute', 'like', "%{$search}%")
+                    ->orWhere('group', 'like', "%{$search}%")
+                    ->orWhere('layout', 'like', "%{$search}%")
+                    ->orWhere('no_so', 'like', "%{$search}%")
+                    ->orWhere('kondisi', 'like', "%{$search}%")
+                    ->orWhere('date', 'like', "%{$search}%")
+                    ->orWhere('lainnya', 'like', "%{$search}%");
+            });
         }
 
         return $query;
