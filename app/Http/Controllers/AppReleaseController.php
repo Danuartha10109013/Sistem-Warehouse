@@ -113,7 +113,12 @@ class AppReleaseController extends Controller
         $release->increment('download_count');
 
         $downloadName = $release->original_name ?: ('smo-tml-v' . $release->version_name . '.apk');
-        return Storage::disk('public')->download($release->file_path, $downloadName);
+        if (!str_ends_with(strtolower($downloadName), '.apk')) {
+            $downloadName .= '.apk';
+        }
+        return Storage::disk('public')->download($release->file_path, $downloadName, [
+            'Content-Type' => 'application/vnd.android.package-archive',
+        ]);
     }
 
     public function latestApi()
