@@ -1,6 +1,7 @@
 @extends('break_bulk.layout.V_template')
 
 @section('title', 'Master Data - Break Bulk')
+@section('hide_sidebar', true)
 
 @php
     $activeTab = request('tab', 'grouping');
@@ -22,6 +23,11 @@
                     <div class="text-muted" style="font-size: 13px;">
                         Home <span class="mx-1">/</span> Setting Break Bulk <span class="mx-1">/</span> <span class="text-primary fw-semibold">Master Data</span>
                     </div>
+                </div>
+                <div>
+                    <a href="{{ route('break-bulk.index') }}" class="btn btn-outline-primary fw-semibold">
+                        <i class="fas fa-arrow-left me-1"></i> Kembali
+                    </a>
                 </div>
                 <div class="w-100 w-sm-auto">
                     <button type="button" class="btn btn-primary w-100 w-sm-auto d-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalTambahMaster" style="border-radius: 10px; font-weight: 600; padding: 10px 20px;">

@@ -13,6 +13,7 @@ class BreakBulkScan extends Model
     protected $table = 'break_bulk_scans';
 
     protected $fillable = [
+        'tittle_id',
         'atribut',
         'trailer',
         'weight',

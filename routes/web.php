@@ -1226,7 +1226,9 @@ Route::group(['prefix' => 'verifikasi-timbangan', 'middleware' => ['Verifikasi-T
 use App\Http\Controllers\BreakBulkController;
 
 Route::group(['prefix' => 'break-bulk', 'middleware' => ['Setting-Break-Bulk'], 'as' => 'break-bulk.'], function () {
-    Route::get('/', [BreakBulkController::class, 'index'])->name('index');
+    Route::get('/', [BreakBulkController::class, 'welcome'])->name('index');
+    Route::post('/select-tittle', [BreakBulkController::class, 'selectTittle'])->name('select-tittle');
+    Route::put('/tittle/{id}', [BreakBulkController::class, 'updateTittle'])->name('tittle.update');
     Route::get('/dashboard', [BreakBulkController::class, 'index'])->name('dashboard');
     
     // Menu Scan
@@ -1242,6 +1244,7 @@ Route::group(['prefix' => 'break-bulk', 'middleware' => ['Setting-Break-Bulk'], 
     Route::get('/tambah-data', [BreakBulkController::class, 'tambahData'])->name('tambah-data');
     Route::get('/tambah-data/export-excel', [BreakBulkController::class, 'exportTambahData'])->name('tambah-data.export-excel');
     Route::post('/import', [BreakBulkController::class, 'importExcel'])->name('import');
+    Route::put('/update/{id}', [BreakBulkController::class, 'update'])->name('update');
     Route::delete('/destroy/{id}', [BreakBulkController::class, 'destroy'])->name('destroy');
     Route::delete('/destroy-all', [BreakBulkController::class, 'destroyAll'])->name('destroy-all');
     Route::get('/template-excel', [BreakBulkController::class, 'downloadTemplate'])->name('template-excel');

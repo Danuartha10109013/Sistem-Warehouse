@@ -143,7 +143,7 @@
                         <tbody>
                             @foreach($data as $index => $item)
                             <tr data-weight="{{ (float) $item->weight }}" data-noso="{{ strtolower(trim($item->no_so ?? '')) }}" data-atribut="{{ strtolower(trim($item->atribut ?? '')) }}" data-product="{{ strtolower(trim($item->product ?? '')) }}">
-                                <td class="text-center fw-semibold text-muted">{{ $item->no_urut ?: ($index + 1) }}</td>
+                                <td class="text-center fw-semibold text-muted">{{ $loop->iteration }}</td>
                                 <td>
                                     <span class="badge-chip">
                                         <i class="fas fa-barcode"></i>{{ $item->atribut }}
@@ -180,6 +180,10 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="action-icons">
+                                        <button type="button" class="action-icon-btn text-primary" title="Edit Data"
+                                            onclick='openEditModal({{ $item->id }}, @json($item->atribut), {{ (float)$item->weight }}, @json($item->product), @json($item->no_so ?? ""))'>
+                                            <i class="ti ti-edit"></i>
+                                        </button>
                                         <form id="deleteForm{{ $item->id }}" action="{{ route('break-bulk.destroy', $item->id) }}" method="POST" class="d-inline">
                                             @csrf
                                             @method('DELETE')
@@ -267,6 +271,60 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Edit Data -->
+<div class="modal fade" id="modalEditData" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow" style="border-radius: 16px;">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold text-dark">
+                    <i class="ti ti-edit text-primary me-2"></i>Edit Data Break Bulk
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formEditData" method="POST">
+                @csrf
+                @method('PUT')
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Atribut</label>
+                        <input type="text" name="atribut" id="edit_atribut" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Weight (kg)</label>
+                        <input type="number" step="0.01" min="0" name="weight" id="edit_weight" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Product</label>
+                        <input type="text" name="product" id="edit_product" class="form-control" required>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label fw-semibold">No SO</label>
+                        <input type="text" name="no_so" id="edit_no_so" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">
+                        <i class="ti ti-device-floppy me-1"></i> Simpan Perubahan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function openEditModal(id, atribut, weight, product, noSo) {
+    const form = document.getElementById('formEditData');
+    form.action = "{{ url('/break-bulk/update') }}/" + id;
+    document.getElementById('edit_atribut').value = atribut;
+    document.getElementById('edit_weight').value = weight;
+    document.getElementById('edit_product').value = product;
+    document.getElementById('edit_no_so').value = noSo || '';
+    new bootstrap.Modal(document.getElementById('modalEditData')).show();
+}
+</script>
 @endsection
 
 @push('scripts')

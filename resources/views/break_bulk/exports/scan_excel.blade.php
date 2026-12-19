@@ -15,8 +15,8 @@
             <td colspan="8">{{ count($groupedScans) }} Trailer</td>
         </tr>
         <tr>
-            <td colspan="3" style="font-weight: bold;">Total Koil Terverifikasi</td>
-            <td colspan="8">{{ number_format($totalItems) }} Koil ({{ number_format($totalWeight / 1000, 2, '.', ',') }} Ton / {{ number_format($totalWeight, 2, '.', ',') }} kg)</td>
+            <td colspan="3" style="font-weight: bold;">Total Coil Terverifikasi</td>
+            <td colspan="8">{{ number_format($totalItems) }} Coil ({{ number_format($totalWeight / 1000, 2, '.', ',') }} Ton / {{ number_format($totalWeight, 2, '.', ',') }} kg)</td>
         </tr>
         <tr>
             <td colspan="11"></td>
@@ -26,7 +26,7 @@
         <tr>
             <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">NO</td>
             <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">NOMOR TRAILER</td>
-            <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">JUMLAH KOIL</td>
+            <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">JUMLAH COIL</td>
             <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">ATRIBUT (BARCODE)</td>
             <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">PRODUK</td>
             <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">BERAT (KG)</td>
@@ -58,7 +58,7 @@
                             Trailer {{ $trailer }}
                         </td>
                         <td rowspan="{{ $trailerRowCount }}" style="text-align: center; vertical-align: middle; font-weight: bold; background-color: #f8fafc; border: 1px solid #000000;">
-                            {{ $trailerRowCount }} Koil
+                            {{ $trailerRowCount }} Coil
                         </td>
                     @endif
 
@@ -89,7 +89,7 @@
         @if($totalItems > 0)
             <tr>
                 <td colspan="5" style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000;">
-                    TOTAL KESELURUHAN ({{ count($groupedScans) }} TRAILER / {{ number_format($totalItems) }} KOIL)
+                    TOTAL KESELURUHAN ({{ count($groupedScans) }} TRAILER / {{ number_format($totalItems) }} COIL)
                 </td>
                 <td style="background-color: #1e3a8a; color: #ffffff; font-weight: bold; text-align: right; vertical-align: middle; border: 1px solid #000000;">
                     {{ number_format($totalWeight, 2, '.', ',') }}

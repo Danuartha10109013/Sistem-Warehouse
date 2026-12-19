@@ -13,6 +13,7 @@ class BreakBulk extends Model
     protected $table = 'break_bulks';
 
     protected $fillable = [
+        'tittle_id',
         'no_urut',
         'atribut',
         'weight',

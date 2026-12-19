@@ -9,6 +9,7 @@ use App\Imports\BreakBulkImport;
 use App\Models\BreakBulk;
 use App\Models\BreakBulkMaster;
 use App\Models\BreakBulkScan;
+use App\Models\BreakBulkTittle;
 use App\Models\BreakBulkTrailer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,13 +18,145 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class BreakBulkController extends Controller
 {
-    // [TAG: HALAMAN UTAMA] Setting Break Bulk (Form Pemindaian & Tabel Scan)
-    public function index(Request $request)
+    private function getActiveTittleId(): ?int
+    {
+        $id = session('break_bulk_tittle_id');
+        return $id ? (int) $id : null;
+    }
+
+    // [TAG: HALAMAN WELCOME] Pilih Tittle Break Bulk, Pencarian Umum & Akses Master Data
+    public function welcome(Request $request)
     {
         $this->ensureInitialMasterData();
 
+        $tittles = BreakBulkTittle::orderBy('id', 'desc')->get();
+        $tittleMap = $tittles->pluck('tittle', 'id');
+
+        $tittleStats = $tittles->map(function ($item) {
+            return (object) [
+                'id'           => $item->id,
+                'tittle'       => $item->tittle,
+                'total_data'   => BreakBulk::where('tittle_id', $item->id)->count(),
+                'total_scans'  => BreakBulkScan::where('tittle_id', $item->id)->count(),
+                'total_weight' => BreakBulkScan::where('tittle_id', $item->id)->sum('weight'),
+            ];
+        });
+
+        $searchQuery = trim((string) $request->query('q', ''));
+        $searchResults = collect();
+
+        if ($searchQuery !== '') {
+            $matchingTittleIds = BreakBulkTittle::where('tittle', 'like', "%{$searchQuery}%")->pluck('id');
+
+            $scanResults = BreakBulkScan::where(function ($q) use ($searchQuery, $matchingTittleIds) {
+                    $q->where('atribut', 'like', "%{$searchQuery}%")
+                      ->orWhere('trailer', 'like', "%{$searchQuery}%")
+                      ->orWhere('product', 'like', "%{$searchQuery}%")
+                      ->orWhere('no_so', 'like', "%{$searchQuery}%")
+                      ->orWhereIn('tittle_id', $matchingTittleIds);
+                })
+                ->orderBy('id', 'desc')
+                ->limit(50)
+                ->get()
+                ->map(function ($item) use ($tittleMap) {
+                    return (object) [
+                        'sumber'    => 'Scan',
+                        'tittle_id' => $item->tittle_id,
+                        'tittle'    => $tittleMap[$item->tittle_id] ?? '-',
+                        'atribut'   => $item->atribut,
+                        'trailer'   => $item->trailer,
+                        'product'   => $item->product,
+                        'weight'    => $item->weight,
+                        'no_so'     => $item->no_so,
+                    ];
+                });
+
+            $dataResults = BreakBulk::where(function ($q) use ($searchQuery, $matchingTittleIds) {
+                    $q->where('atribut', 'like', "%{$searchQuery}%")
+                      ->orWhere('product', 'like', "%{$searchQuery}%")
+                      ->orWhere('no_so', 'like', "%{$searchQuery}%")
+                      ->orWhereIn('tittle_id', $matchingTittleIds);
+                })
+                ->orderBy('id', 'desc')
+                ->limit(50)
+                ->get()
+                ->map(function ($item) use ($tittleMap) {
+                    return (object) [
+                        'sumber'    => 'Data Import',
+                        'tittle_id' => $item->tittle_id,
+                        'tittle'    => $tittleMap[$item->tittle_id] ?? '-',
+                        'atribut'   => $item->atribut,
+                        'trailer'   => '-',
+                        'product'   => $item->product,
+                        'weight'    => $item->weight,
+                        'no_so'     => $item->no_so,
+                    ];
+                });
+
+            $searchResults = $scanResults->merge($dataResults);
+        }
+
+        return view('break_bulk.welcome.index', compact('tittleStats', 'searchQuery', 'searchResults'));
+    }
+
+    // [TAG: PILIH TITTLE] Simpan tittle_id ke session lalu masuk ke dashboard
+    public function selectTittle(Request $request)
+    {
+        if ($request->filled('tittle_id')) {
+            $tittleRecord = BreakBulkTittle::findOrFail($request->tittle_id);
+        } else {
+            $request->validate([
+                'tittle' => 'required|string|max:150',
+            ]);
+            $tittleRecord = BreakBulkTittle::firstOrCreate(
+                ['tittle' => trim($request->tittle)],
+                ['created_by' => Auth::check() ? Auth::user()->name : 'Operator']
+            );
+        }
+
+        session([
+            'break_bulk_tittle_id' => $tittleRecord->id,
+            'break_bulk_tittle'    => $tittleRecord->tittle,
+        ]);
+
+        return redirect()->route('break-bulk.dashboard');
+    }
+
+    // [TAG: EDIT TITTLE] Ubah nama Tittle
+    public function updateTittle(Request $request, $id)
+    {
+        $tittleRecord = BreakBulkTittle::findOrFail($id);
+
+        $request->validate([
+            'tittle' => 'required|string|max:150|unique:break_bulk_tittles,tittle,' . $tittleRecord->id,
+        ]);
+
+        $newTittle = trim($request->tittle);
+        $tittleRecord->update(['tittle' => $newTittle]);
+
+        if ((int) session('break_bulk_tittle_id') === (int) $tittleRecord->id) {
+            session(['break_bulk_tittle' => $newTittle]);
+        }
+
+        return redirect()->route('break-bulk.index')->with('success', "Tittle berhasil diubah menjadi \"{$newTittle}\".");
+    }
+
+    // [TAG: HALAMAN UTAMA] Setting Break Bulk (Form Pemindaian & Tabel Scan)
+    public function index(Request $request)
+    {
+        $tittle = $this->getActiveTittleId();
+        if (!$tittle) {
+            return redirect()->route('break-bulk.index');
+        }
+
+        $this->ensureInitialMasterData();
+
         // Query relasi JOIN atribut agar weight & product selalu tersinkron dinamis
-        $scans = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $scans = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittle) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+                     ->where('break_bulks.tittle_id', '=', $tittle);
+            })
+            ->where('break_bulk_scans.tittle_id', $tittle)
             ->select(
                 'break_bulk_scans.id',
                 'break_bulk_scans.atribut',
@@ -67,15 +200,16 @@ class BreakBulkController extends Controller
     // [TAG: REDIRECT SCAN LAMA] Arahkan route scan lama ke index Setting Break Bulk
     public function scan(Request $request)
     {
-        return redirect()->route('break-bulk.index');
+        return redirect()->route('break-bulk.dashboard');
     }
 
     // [TAG: AJAX CEK ATRIBUT] Cek dan Ambil Data Otomatis dari Tabel Tambah Data
     public function cekAtribut($atribut)
     {
+        $tittle = $this->getActiveTittleId();
         $cleanAttr = trim($atribut);
-        $item = BreakBulk::where('atribut', $cleanAttr)->first();
-        $existingScan = BreakBulkScan::where('atribut', $cleanAttr)->first();
+        $item = BreakBulk::where('tittle_id', $tittle)->where('atribut', $cleanAttr)->first();
+        $existingScan = BreakBulkScan::where('tittle_id', $tittle)->where('atribut', $cleanAttr)->first();
 
         $scanData = null;
         if ($existingScan) {
@@ -115,10 +249,15 @@ class BreakBulkController extends Controller
     // [TAG: AJAX CEK TRAILER] Cek Setting Maksimal Tonase & Total Berat Terisi per Trailer
     public function cekTrailer($trailer)
     {
+        $tittle = $this->getActiveTittleId();
         $cleanTrailer = trim($trailer);
-        $trailerSetting = BreakBulkTrailer::where('trailer', $cleanTrailer)->first();
+        $trailerSetting = BreakBulkTrailer::where('tittle_id', $tittle)->where('trailer', $cleanTrailer)->first();
 
-        $summary = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $summary = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittle) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+                     ->where('break_bulks.tittle_id', '=', $tittle);
+            })
+            ->where('break_bulk_scans.tittle_id', $tittle)
             ->where('break_bulk_scans.trailer', $cleanTrailer)
             ->selectRaw('COUNT(*) as total_koil, COALESCE(SUM(COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)), 0) as current_weight_kg')
             ->first();
@@ -152,13 +291,18 @@ class BreakBulkController extends Controller
             'no_so'      => 'nullable|string',
         ]);
 
+        $tittle = $this->getActiveTittleId();
+        if (!$tittle) {
+            return redirect()->route('break-bulk.index');
+        }
+
         $cleanAttr  = trim($request->atribut);
         $trailerNo  = trim($request->trailer);
         $maxTonase  = (float)$request->max_tonase;
         $maxWeightKg = $maxTonase * 1000;
 
         // Cek data di Tambah Data Break Bulk jika sudah ada
-        $breakBulkItem = BreakBulk::where('atribut', $cleanAttr)->first();
+        $breakBulkItem = BreakBulk::where('tittle_id', $tittle)->where('atribut', $cleanAttr)->first();
         $weight = $breakBulkItem && $breakBulkItem->weight > 0
             ? (float)$breakBulkItem->weight
             : ($request->filled('weight') ? (float)$request->weight : 0);
@@ -170,10 +314,14 @@ class BreakBulkController extends Controller
             : ($breakBulkItem ? $breakBulkItem->no_so : null);
 
         // Cek apakah atribut sudah pernah discan sebelumnya (Jika ya -> UPDATE)
-        $existingScan = BreakBulkScan::where('atribut', $cleanAttr)->first();
+        $existingScan = BreakBulkScan::where('tittle_id', $tittle)->where('atribut', $cleanAttr)->first();
 
         // [TAG: VALIDASI KAPASITAS TRAILER] Hitung total berat saat ini di trailer target
-        $currentWeightKg = (float)BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $currentWeightKg = (float)BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittle) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+                     ->where('break_bulks.tittle_id', '=', $tittle);
+            })
+            ->where('break_bulk_scans.tittle_id', $tittle)
             ->where('break_bulk_scans.trailer', $trailerNo)
             ->selectRaw('COALESCE(SUM(COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)), 0) as total_kg')
             ->value('total_kg');
@@ -204,7 +352,7 @@ class BreakBulkController extends Controller
 
         // [TAG: SIMPAN KAPASITAS TRAILER] Simpan atau perbarui batas maksimal trailer
         BreakBulkTrailer::updateOrCreate(
-            ['trailer' => $trailerNo],
+            ['tittle_id' => $tittle, 'trailer' => $trailerNo],
             ['max_tonase' => $maxTonase]
         );
 
@@ -233,11 +381,12 @@ class BreakBulkController extends Controller
                 $breakBulkItem->update($updateData);
             }
 
-            return redirect()->route('break-bulk.index')->with('success', "Data scan atribut {$cleanAttr} berhasil diperbarui ke Trailer {$request->trailer}!");
+            return redirect()->route('break-bulk.dashboard')->with('success', "Data scan atribut {$cleanAttr} berhasil diperbarui ke Trailer {$request->trailer}!");
         }
 
         // Jika belum pernah discan, simpan sebagai data scan baru
         BreakBulkScan::create([
+            'tittle_id'  => $tittle,
             'atribut'    => $cleanAttr,
             'trailer'    => trim($request->trailer),
             'weight'     => $weight,
@@ -266,17 +415,18 @@ class BreakBulkController extends Controller
             ? "Atribut {$cleanAttr} berhasil diverifikasi & disimpan ke Trailer {$request->trailer}!"
             : "Atribut {$cleanAttr} berhasil disimpan ke Trailer {$request->trailer}! (Menunggu data spesifikasi di-import ke Tambah Data)";
 
-        return redirect()->route('break-bulk.index')->with('success', $successMsg);
+        return redirect()->route('break-bulk.dashboard')->with('success', $successMsg);
     }
 
     // [TAG: HAPUS SCAN] Hapus/Batalkan 1 Baris Scan
     public function destroyScan($id)
     {
-        $scan = BreakBulkScan::findOrFail($id);
+        $tittle = $this->getActiveTittleId();
+        $scan = BreakBulkScan::where('tittle_id', $tittle)->findOrFail($id);
         $attr = $scan->atribut;
 
         // Kembalikan status di master impor ke pending
-        BreakBulk::where('atribut', $attr)->update([
+        BreakBulk::where('tittle_id', $tittle)->where('atribut', $attr)->update([
             'status'     => 'pending',
             'scanned_at' => null,
             'scanned_by' => null,
@@ -284,30 +434,36 @@ class BreakBulkController extends Controller
 
         $scan->delete();
 
-        return redirect()->route('break-bulk.index')->with('success', "Data scan atribut {$attr} berhasil dihapus.");
+        return redirect()->route('break-bulk.dashboard')->with('success', "Data scan atribut {$attr} berhasil dihapus.");
     }
 
     // [TAG: RESET SCAN] Reset Seluruh Scan Hari Ini
     public function destroyAllScan()
     {
+        $tittle = $this->getActiveTittleId();
         if (!Auth::check() || (Auth::user()->role != 0 && Auth::user()->role !== 'admin')) {
-            return redirect()->route('break-bulk.index')->with('error', 'Akses ditolak: Hanya role Admin yang dapat mereset sesi scan.');
+            return redirect()->route('break-bulk.dashboard')->with('error', 'Akses ditolak: Hanya role Admin yang dapat mereset sesi scan.');
         }
 
-        BreakBulkScan::truncate();
-        BreakBulk::query()->update([
+        BreakBulkScan::where('tittle_id', $tittle)->delete();
+        BreakBulk::where('tittle_id', $tittle)->update([
             'status'     => 'pending',
             'scanned_at' => null,
             'scanned_by' => null,
         ]);
 
-        return redirect()->route('break-bulk.index')->with('success', 'Seluruh data scan berhasil direset.');
+        return redirect()->route('break-bulk.dashboard')->with('success', 'Seluruh data scan berhasil direset.');
     }
 
     // [TAG: EXPORT EXCEL SCAN] Export hasil scan break bulk terurut per trailer dengan merge tonase
     public function exportExcel()
     {
-        $scans = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $tittle = $this->getActiveTittleId();
+        $scans = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittle) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+                     ->where('break_bulks.tittle_id', '=', $tittle);
+            })
+            ->where('break_bulk_scans.tittle_id', $tittle)
             ->select(
                 'break_bulk_scans.id',
                 'break_bulk_scans.atribut',
@@ -343,8 +499,17 @@ class BreakBulkController extends Controller
     // [TAG: HALAMAN TONASE] Halaman Perhitungan / Monitoring Tonase per Trailer
     public function tonase(Request $request)
     {
+        $tittle = $this->getActiveTittleId();
+        if (!$tittle) {
+            return redirect()->route('break-bulk.index');
+        }
+
         // Query relasi JOIN atribut agar tonase selalu tersinkron dinamis
-        $scans = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $scans = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittle) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+                     ->where('break_bulks.tittle_id', '=', $tittle);
+            })
+            ->where('break_bulk_scans.tittle_id', $tittle)
             ->select(
                 'break_bulk_scans.id',
                 'break_bulk_scans.atribut',
@@ -364,7 +529,7 @@ class BreakBulkController extends Controller
             ->get();
 
         $grouped = $scans->groupBy('trailer');
-        $trailerCaps = BreakBulkTrailer::pluck('max_tonase', 'trailer');
+        $trailerCaps = BreakBulkTrailer::where('tittle_id', $tittle)->pluck('max_tonase', 'trailer');
 
         $trailers = $grouped->map(function ($items, $trailerNo) use ($trailerCaps) {
             $totalWeight = $items->sum('weight');
@@ -396,7 +561,12 @@ class BreakBulkController extends Controller
     // [TAG: HALAMAN TAMBAH DATA] Halaman Tambah & Import Data Excel
     public function tambahData(Request $request)
     {
-        $data = BreakBulk::orderBy('id', 'desc')->get();
+        $tittle = $this->getActiveTittleId();
+        if (!$tittle) {
+            return redirect()->route('break-bulk.index');
+        }
+
+        $data = BreakBulk::where('tittle_id', $tittle)->orderBy('id', 'desc')->get();
         $totalItems = $data->count();
         $totalWeight = $data->sum('weight');
 
@@ -419,8 +589,13 @@ class BreakBulkController extends Controller
             return redirect()->route('break-bulk.tambah-data')->with('error', 'Format file harus berupa .xlsx, .xls, atau .csv.');
         }
 
+        $tittle = $this->getActiveTittleId();
+        if (!$tittle) {
+            return redirect()->route('break-bulk.index');
+        }
+
         try {
-            $import = new BreakBulkImport();
+            $import = new BreakBulkImport($tittle);
             Excel::import($import, $request->file('file_excel'));
 
             $pesan = "Import selesai. Berhasil tambah {$import->insertedCount} data baru";
@@ -435,10 +610,50 @@ class BreakBulkController extends Controller
         }
     }
 
+    // [TAG: EDIT DATA TAMBAH] Update 1 Baris Data & Sinkronkan ke Scan
+    public function update(Request $request, $id)
+    {
+        $tittle = $this->getActiveTittleId();
+        $item = BreakBulk::where('tittle_id', $tittle)->findOrFail($id);
+
+        $request->validate([
+            'atribut' => 'required|string|max:100',
+            'weight'  => 'required|numeric|min:0',
+            'product' => 'required|string|max:255',
+            'no_so'   => 'nullable|string|max:100',
+        ]);
+
+        $oldAtribut = $item->atribut;
+        $newAtribut = trim($request->atribut);
+        $newWeight  = (float) $request->weight;
+        $newProduct = trim($request->product);
+        $newNoSo    = $request->filled('no_so') ? strtoupper(trim($request->no_so)) : null;
+
+        $item->update([
+            'atribut' => $newAtribut,
+            'weight'  => $newWeight,
+            'product' => $newProduct,
+            'no_so'   => $newNoSo,
+        ]);
+
+        // Sinkronkan ke tabel break_bulk_scans jika atribut sudah pernah discan
+        BreakBulkScan::where('tittle_id', $tittle)
+            ->where('atribut', $oldAtribut)
+            ->update([
+                'atribut' => $newAtribut,
+                'weight'  => $newWeight,
+                'product' => $newProduct,
+                'no_so'   => $newNoSo,
+            ]);
+
+        return redirect()->route('break-bulk.tambah-data')->with('success', "Data atribut {$newAtribut} berhasil diperbarui & disinkronkan.");
+    }
+
     // [TAG: HAPUS DATA TAMBAH] Hapus 1 Baris Data
     public function destroy($id)
     {
-        $item = BreakBulk::findOrFail($id);
+        $tittle = $this->getActiveTittleId();
+        $item = BreakBulk::where('tittle_id', $tittle)->findOrFail($id);
         $item->delete();
 
         return redirect()->route('break-bulk.tambah-data')->with('success', 'Data berhasil dihapus.');
@@ -447,11 +662,12 @@ class BreakBulkController extends Controller
     // [TAG: HAPUS SEMUA DATA TAMBAH] Reset / Hapus Seluruh Data Tambah
     public function destroyAll()
     {
+        $tittle = $this->getActiveTittleId();
         if (!Auth::check() || (Auth::user()->role != 0 && Auth::user()->role !== 'admin')) {
             return redirect()->route('break-bulk.tambah-data')->with('error', 'Akses ditolak: Hanya role Admin yang dapat mereset data break bulk.');
         }
 
-        BreakBulk::truncate();
+        BreakBulk::where('tittle_id', $tittle)->delete();
         return redirect()->route('break-bulk.tambah-data')->with('success', 'Seluruh data Break Bulk berhasil direset.');
     }
 
@@ -465,11 +681,12 @@ class BreakBulkController extends Controller
     // [TAG: EXPORT DATA BREAK BULK] Export daftar data break bulk ke Excel (mendukung filter pencarian)
     public function exportTambahData(Request $request)
     {
+        $tittle = $this->getActiveTittleId();
         $search = trim((string) $request->query('search', ''));
 
-        $query = BreakBulk::orderBy('id', 'desc');
+        $query = BreakBulk::where('tittle_id', $tittle)->orderBy('id', 'desc');
         if ($search !== '') {
-            $hasExactNoSo = BreakBulk::whereRaw('LOWER(TRIM(no_so)) = ?', [strtolower($search)])->exists();
+            $hasExactNoSo = BreakBulk::where('tittle_id', $tittle)->whereRaw('LOWER(TRIM(no_so)) = ?', [strtolower($search)])->exists();
             if ($hasExactNoSo) {
                 $query->whereRaw('LOWER(TRIM(no_so)) = ?', [strtolower($search)]);
             } else {

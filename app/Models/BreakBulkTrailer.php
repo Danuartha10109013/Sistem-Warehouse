@@ -13,6 +13,7 @@ class BreakBulkTrailer extends Model
     protected $table = 'break_bulk_trailers';
 
     protected $fillable = [
+        'tittle_id',
         'trailer',
         'max_tonase',
     ];

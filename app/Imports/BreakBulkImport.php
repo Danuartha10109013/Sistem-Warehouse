@@ -13,6 +13,12 @@ class BreakBulkImport implements ToCollection, WithStartRow
     public int $insertedCount = 0;
     public int $updatedCount = 0;
     public int $skippedCount = 0;
+    protected int $tittleId;
+
+    public function __construct(int $tittleId)
+    {
+        $this->tittleId = $tittleId;
+    }
 
     public function startRow(): int
     {
@@ -22,12 +28,12 @@ class BreakBulkImport implements ToCollection, WithStartRow
     public function collection(Collection $rows)
     {
         // Cache data atribut yang sudah ada di database untuk efisiensi
-        $existingRecords = BreakBulk::all()->keyBy(function ($item) {
+        $existingRecords = BreakBulk::where('tittle_id', $this->tittleId)->get()->keyBy(function ($item) {
             return strtoupper(trim($item->atribut));
         });
 
         // Cache riwayat scan yang sudah dilakukan operator
-        $existingScans = BreakBulkScan::all()->keyBy(function ($item) {
+        $existingScans = BreakBulkScan::where('tittle_id', $this->tittleId)->get()->keyBy(function ($item) {
             return strtoupper(trim($item->atribut));
         });
 
@@ -87,6 +93,7 @@ class BreakBulkImport implements ToCollection, WithStartRow
             } else {
                 // Simpan data baru
                 $newRecord = BreakBulk::create([
+                    'tittle_id'  => $this->tittleId,
                     'no_urut'    => is_numeric($noUrut) ? (int)$noUrut : null,
                     'atribut'    => $atribut,
                     'weight'     => $weight,

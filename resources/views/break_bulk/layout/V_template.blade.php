@@ -15,6 +15,17 @@
   <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
 
   @stack('css')
+  @if(View::hasSection('hide_sidebar'))
+  <style>
+      .body-wrapper {
+          margin-left: 0 !important;
+      }
+      .app-header {
+          width: 100% !important;
+          left: 0 !important;
+      }
+  </style>
+  @endif
   <style>
       body {
           background-color: #f8fafc;
@@ -247,12 +258,14 @@
   <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
     data-sidebar-position="fixed" data-header-position="fixed">
     
-    <!-- Sidebar Start -->
-    @include('break_bulk.layout.V_nav')
-    <!-- Sidebar End -->
+    @if(!View::hasSection('hide_sidebar'))
+      <!-- Sidebar Start -->
+      @include('break_bulk.layout.V_nav')
+      <!-- Sidebar End -->
+    @endif
     
     <!-- Main wrapper -->
-    <div class="body-wrapper">
+    <div class="body-wrapper" @if(View::hasSection('hide_sidebar')) style="margin-left: 0 !important;" @endif>
       <!-- Header Start -->
       @include('break_bulk.layout.V_header')
       <!-- Header End -->

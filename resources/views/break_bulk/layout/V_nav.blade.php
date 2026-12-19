@@ -20,7 +20,7 @@
 
         {{-- 1. Setting Break Bulk --}}
         <li class="sidebar-item">
-          <a class="sidebar-link {{ request()->routeIs('break-bulk.index') || request()->routeIs('break-bulk.dashboard') ? 'active' : '' }}" href="{{ route('break-bulk.index') }}" aria-expanded="false">
+          <a class="sidebar-link {{ request()->routeIs('break-bulk.dashboard') ? 'active' : '' }}" href="{{ route('break-bulk.dashboard') }}" aria-expanded="false">
             <span>
               <i class="fas fa-dolly-flatbed" style="font-size: 1.1rem;"></i>
             </span>
@@ -48,13 +48,13 @@
           </a>
         </li>
 
-        {{-- 4. Master Data (Dapat diakses oleh semua user modul Break Bulk) --}}
+        {{-- 4. Ganti Tittle --}}
         <li class="sidebar-item">
-          <a class="sidebar-link {{ request()->routeIs('break-bulk.master-data') ? 'active' : '' }}" href="{{ route('break-bulk.master-data') }}" aria-expanded="false">
+          <a class="sidebar-link" href="{{ route('break-bulk.index') }}" aria-expanded="false">
             <span>
-              <i class="fas fa-database" style="font-size: 1.1rem;"></i>
+              <i class="fas fa-exchange-alt" style="font-size: 1.1rem;"></i>
             </span>
-            <span class="hide-menu">Master Data</span>
+            <span class="hide-menu">Ganti Tittle</span>
           </a>
         </li>
 
