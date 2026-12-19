@@ -13,13 +13,15 @@ class BreakBulkDataExport implements FromView, ShouldAutoSize, WithColumnFormatt
     protected $totalItems;
     protected $totalWeight;
     protected $search;
+    protected $tittleName;
 
-    public function __construct($data, $totalItems, $totalWeight, $search = null)
+    public function __construct($data, $totalItems, $totalWeight, $search = null, $tittleName = null)
     {
         $this->data        = $data;
         $this->totalItems  = $totalItems;
         $this->totalWeight = $totalWeight;
         $this->search      = $search;
+        $this->tittleName  = $tittleName;
     }
 
     public function view(): View
@@ -29,6 +31,7 @@ class BreakBulkDataExport implements FromView, ShouldAutoSize, WithColumnFormatt
             'totalItems'  => $this->totalItems,
             'totalWeight' => $this->totalWeight,
             'search'      => $this->search,
+            'tittleName'  => $this->tittleName,
         ]);
     }
 

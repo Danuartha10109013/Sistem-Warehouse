@@ -17,12 +17,14 @@ class BreakBulkScanExport implements FromView, ShouldAutoSize, WithTitle, WithSt
     protected $groupedScans;
     protected $totalItems;
     protected $totalWeight;
+    protected $tittleName;
 
-    public function __construct($groupedScans, $totalItems, $totalWeight)
+    public function __construct($groupedScans, $totalItems, $totalWeight, $tittleName = null)
     {
         $this->groupedScans = $groupedScans;
         $this->totalItems   = $totalItems;
         $this->totalWeight  = $totalWeight;
+        $this->tittleName   = $tittleName;
     }
 
     public function view(): View
@@ -31,6 +33,7 @@ class BreakBulkScanExport implements FromView, ShouldAutoSize, WithTitle, WithSt
             'groupedScans' => $this->groupedScans,
             'totalItems'   => $this->totalItems,
             'totalWeight'  => $this->totalWeight,
+            'tittleName'   => $this->tittleName,
             'exportedAt'   => now(),
         ]);
     }

@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\Route;
 // Auth Endpoint (Public)
 Route::post('/login', [AuthController::class, 'login'])->name('api.login');
 
+// Cek Versi Aplikasi Terbaru (Public)
+Route::get('/app/latest-version', [\App\Http\Controllers\AppReleaseController::class, 'latestApi'])->name('api.app.latest-version');
+
 // Protected Endpoints (Wajib Bearer Token Sanctum)
 Route::middleware('auth:sanctum')->group(function () {
     // Sesi Profil & Modul Dinamis
@@ -121,6 +124,9 @@ Route::middleware('auth:sanctum')->group(function () {
     // MODUL: SETTING BREAK BULK (Mobile)
     // ==========================================
     Route::prefix('break-bulk')->group(function () {
+        Route::get('/tittles', [BreakBulkApiController::class, 'tittles'])->name('api.break-bulk.tittles');
+        Route::post('/tittles', [BreakBulkApiController::class, 'storeTittle'])->name('api.break-bulk.tittles.store');
+        Route::get('/search', [BreakBulkApiController::class, 'search'])->name('api.break-bulk.search');
         Route::get('/summary', [BreakBulkApiController::class, 'summary'])->name('api.break-bulk.summary');
         Route::get('/master-options', [BreakBulkApiController::class, 'masterOptions'])->name('api.break-bulk.master-options');
         Route::get('/catalog', [BreakBulkApiController::class, 'catalog'])->name('api.break-bulk.catalog');

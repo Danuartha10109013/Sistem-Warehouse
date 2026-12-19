@@ -1,6 +1,6 @@
 @extends('break_bulk.layout.V_template')
 
-@section('title', 'Setting Break Bulk')
+@section('title', 'Setting Break Bulk' . (!empty($tittleName) ? ' - ' . $tittleName : ''))
 
 @push('css')
 <style>
@@ -59,10 +59,10 @@
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
                 <div>
                     <h4 class="fw-bolder mb-1 fs-5 fs-md-4" style="color: #1e293b; letter-spacing: -0.5px;">
-                        <i class="fas fa-dolly-flatbed text-primary me-2"></i>Setting Break Bulk
+                        <i class="fas fa-dolly-flatbed text-primary me-2"></i>Setting Break Bulk{{ !empty($tittleName) ? ' - ' . $tittleName : '' }}
                     </h4>
                     <div class="text-muted" style="font-size: 13px;">
-                        Home <span class="mx-1">/</span> Modul <span class="mx-1">/</span> <span class="text-primary fw-semibold">Setting Break Bulk</span>
+                        Home <span class="mx-1">/</span> Modul <span class="mx-1">/</span> <span class="text-primary fw-semibold">Setting Break Bulk{{ !empty($tittleName) ? ' - ' . $tittleName : '' }}</span>
                     </div>
                 </div>
                 <div class="w-100 w-sm-auto">
@@ -594,6 +594,17 @@
             fetch(`{{ url('/break-bulk/cek-atribut') }}/${encodeURIComponent(cleanVal)}`)
                 .then(res => res.json())
                 .then(res => {
+                    if (res.in_other_tittle) {
+                        setStatus('error', '<i class="fas fa-ban text-danger"></i>', res.message || `Atribut sudah berada di tittle "${res.other_tittle}".`);
+                        inputWeight.value = '';
+                        inputProduct.value = '';
+                        inputNoSo.value = '';
+                        const btnSubmit = document.querySelector('#modalScanBreakBulk button[type="submit"]');
+                        if (btnSubmit) btnSubmit.disabled = true;
+                        return;
+                    }
+                    const btnSubmit = document.querySelector('#modalScanBreakBulk button[type="submit"]');
+                    if (btnSubmit) btnSubmit.disabled = false;
                     if (res.exists) {
                         inputWeight.value = res.data.weight;
                         inputProduct.value = res.data.product;

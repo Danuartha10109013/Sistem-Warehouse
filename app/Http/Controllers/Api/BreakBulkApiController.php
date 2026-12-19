@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BreakBulk;
 use App\Models\BreakBulkMaster;
 use App\Models\BreakBulkScan;
+use App\Models\BreakBulkTittle;
 use App\Models\BreakBulkTrailer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,23 +14,159 @@ use Illuminate\Support\Facades\DB;
 
 class BreakBulkApiController extends Controller
 {
+    private function resolveTittleId(Request $request): ?int
+    {
+        return $request->filled('tittle_id') ? (int) $request->input('tittle_id') : null;
+    }
+
+    /**
+     * Daftar Tittle Break Bulk beserta statistik ringkas
+     */
+    public function tittles()
+    {
+        $tittles = BreakBulkTittle::orderBy('id', 'desc')->get()->map(function ($item) {
+            return [
+                'id'           => (int) $item->id,
+                'tittle'       => (string) $item->tittle,
+                'created_by'   => $item->created_by,
+                'total_data'   => BreakBulk::where('tittle_id', $item->id)->count(),
+                'total_scans'  => BreakBulkScan::where('tittle_id', $item->id)->count(),
+                'total_weight' => (float) BreakBulkScan::where('tittle_id', $item->id)->sum('weight'),
+                'created_at'   => optional($item->created_at)->toIso8601String(),
+            ];
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => $tittles,
+            'total'   => $tittles->count(),
+        ]);
+    }
+
+    /**
+     * Buat Tittle Break Bulk baru (atau ambil yang sudah ada)
+     */
+    public function storeTittle(Request $request)
+    {
+        $request->validate([
+            'tittle' => 'required|string|max:150',
+        ]);
+
+        $record = BreakBulkTittle::firstOrCreate(
+            ['tittle' => trim($request->tittle)],
+            ['created_by' => Auth::check() ? Auth::user()->name : 'Mobile Operator']
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Tittle \"{$record->tittle}\" siap digunakan.",
+            'data'    => [
+                'id'           => (int) $record->id,
+                'tittle'       => (string) $record->tittle,
+                'created_by'   => $record->created_by,
+                'total_data'   => BreakBulk::where('tittle_id', $record->id)->count(),
+                'total_scans'  => BreakBulkScan::where('tittle_id', $record->id)->count(),
+                'total_weight' => (float) BreakBulkScan::where('tittle_id', $record->id)->sum('weight'),
+                'created_at'   => optional($record->created_at)->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
+     * Pencarian lintas Tittle (Scan & Data Import)
+     */
+    public function search(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        if ($q === '') {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $tittleMap = BreakBulkTittle::pluck('tittle', 'id');
+        $matchingTittleIds = BreakBulkTittle::where('tittle', 'like', "%{$q}%")->pluck('id');
+
+        $scanResults = BreakBulkScan::where(function ($sub) use ($q, $matchingTittleIds) {
+                $sub->where('atribut', 'like', "%{$q}%")
+                    ->orWhere('trailer', 'like', "%{$q}%")
+                    ->orWhere('product', 'like', "%{$q}%")
+                    ->orWhere('no_so', 'like', "%{$q}%")
+                    ->orWhereIn('tittle_id', $matchingTittleIds);
+            })
+            ->orderBy('id', 'desc')
+            ->limit(50)
+            ->get()
+            ->map(fn ($item) => [
+                'sumber'    => 'Scan',
+                'tittle_id' => $item->tittle_id ? (int) $item->tittle_id : null,
+                'tittle'    => $tittleMap[$item->tittle_id] ?? '-',
+                'atribut'   => $item->atribut,
+                'trailer'   => $item->trailer,
+                'product'   => $item->product,
+                'weight'    => (float) $item->weight,
+                'no_so'     => $item->no_so,
+            ]);
+
+        $dataResults = BreakBulk::where(function ($sub) use ($q, $matchingTittleIds) {
+                $sub->where('atribut', 'like', "%{$q}%")
+                    ->orWhere('product', 'like', "%{$q}%")
+                    ->orWhere('no_so', 'like', "%{$q}%")
+                    ->orWhereIn('tittle_id', $matchingTittleIds);
+            })
+            ->orderBy('id', 'desc')
+            ->limit(50)
+            ->get()
+            ->map(fn ($item) => [
+                'sumber'    => 'Data Import',
+                'tittle_id' => $item->tittle_id ? (int) $item->tittle_id : null,
+                'tittle'    => $tittleMap[$item->tittle_id] ?? '-',
+                'atribut'   => $item->atribut,
+                'trailer'   => '-',
+                'product'   => $item->product,
+                'weight'    => (float) $item->weight,
+                'no_so'     => $item->no_so,
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'data'    => $scanResults->merge($dataResults)->values(),
+        ]);
+    }
+
     /**
      * KPI Ringkasan Setting Break Bulk untuk Dashboard Mobile
      */
-    public function summary()
+    public function summary(Request $request)
     {
-        $totalScans = BreakBulkScan::count();
-        $totalWeight = (float) BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $tittleId = $this->resolveTittleId($request);
+
+        $scanQuery = BreakBulkScan::query();
+        $catalogQuery = BreakBulk::query();
+        $weightQuery = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittleId) {
+            $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut');
+            if ($tittleId) {
+                $join->where('break_bulks.tittle_id', '=', $tittleId);
+            }
+        });
+
+        if ($tittleId) {
+            $scanQuery->where('tittle_id', $tittleId);
+            $catalogQuery->where('tittle_id', $tittleId);
+            $weightQuery->where('break_bulk_scans.tittle_id', $tittleId);
+        }
+
+        $totalScans = (clone $scanQuery)->count();
+        $totalWeight = (float) $weightQuery
             ->selectRaw('COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0) as effective_weight')
             ->sum(DB::raw('COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)'));
 
-        $totalTrailers = BreakBulkScan::distinct('trailer')->count('trailer');
-        $totalCatalog = BreakBulk::count();
-        $totalPending = BreakBulk::where('status', 'pending')->count();
+        $totalTrailers = (clone $scanQuery)->distinct('trailer')->count('trailer');
+        $totalCatalog = (clone $catalogQuery)->count();
+        $totalPending = (clone $catalogQuery)->where('status', 'pending')->count();
 
         return response()->json([
             'success' => true,
             'data' => [
+                'tittle_id'      => $tittleId,
                 'total_scans'    => $totalScans,
                 'total_weight'   => $totalWeight,
                 'total_trailers' => $totalTrailers,
@@ -81,7 +218,9 @@ class BreakBulkApiController extends Controller
      */
     public function catalog(Request $request)
     {
+        $tittleId = $this->resolveTittleId($request);
         $query = BreakBulk::select('id', 'atribut', 'weight', 'product', 'no_so', 'status', 'scanned_at', 'scanned_by')
+            ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
             ->orderBy('id', 'desc');
 
         if ($request->boolean('all', true)) {
@@ -105,11 +244,41 @@ class BreakBulkApiController extends Controller
     /**
      * Cek atribut secara online (dan cek apakah sudah ada scan sebelumnya)
      */
-    public function cekAtribut($atribut)
+    public function cekAtribut(Request $request, $atribut)
     {
+        $tittleId = $this->resolveTittleId($request);
         $cleanAttr = trim($atribut);
-        $item = BreakBulk::where('atribut', $cleanAttr)->first();
-        $existingScan = BreakBulkScan::where('atribut', $cleanAttr)->first();
+
+        if ($tittleId) {
+            $otherScan = BreakBulkScan::where('atribut', $cleanAttr)
+                ->where('tittle_id', '!=', $tittleId)
+                ->first();
+            $otherBulk = !$otherScan
+                ? BreakBulk::where('atribut', $cleanAttr)
+                    ->where('tittle_id', '!=', $tittleId)
+                    ->first()
+                : null;
+            $otherRecord = $otherScan ?: $otherBulk;
+
+            if ($otherRecord) {
+                $otherTittleName = optional(BreakBulkTittle::find($otherRecord->tittle_id))->tittle ?? ('ID ' . $otherRecord->tittle_id);
+                return response()->json([
+                    'success'         => false,
+                    'in_other_tittle' => true,
+                    'other_tittle'    => $otherTittleName,
+                    'exists'          => false,
+                    'already_scanned' => false,
+                    'message'         => "Atribut {$cleanAttr} sudah berada di tittle \"{$otherTittleName}\". Tidak dapat discan di tittle ini.",
+                ]);
+            }
+        }
+
+        $item = BreakBulk::where('atribut', $cleanAttr)
+            ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+            ->first();
+        $existingScan = BreakBulkScan::where('atribut', $cleanAttr)
+            ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+            ->first();
 
         $scanData = null;
         if ($existingScan) {
@@ -161,13 +330,22 @@ class BreakBulkApiController extends Controller
     /**
      * Cek setting maksimal tonase & total berat terisi per trailer
      */
-    public function cekTrailer($trailer)
+    public function cekTrailer(Request $request, $trailer)
     {
+        $tittleId = $this->resolveTittleId($request);
         $cleanTrailer = trim($trailer);
-        $trailerSetting = BreakBulkTrailer::where('trailer', $cleanTrailer)->first();
+        $trailerSetting = BreakBulkTrailer::where('trailer', $cleanTrailer)
+            ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+            ->first();
 
-        $summary = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $summary = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittleId) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut');
+                if ($tittleId) {
+                    $join->where('break_bulks.tittle_id', '=', $tittleId);
+                }
+            })
             ->where('break_bulk_scans.trailer', $cleanTrailer)
+            ->when($tittleId, fn ($q) => $q->where('break_bulk_scans.tittle_id', $tittleId))
             ->selectRaw('COUNT(*) as total_koil, COALESCE(SUM(COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)), 0) as current_weight_kg')
             ->first();
 
@@ -191,6 +369,7 @@ class BreakBulkApiController extends Controller
     public function storeScan(Request $request)
     {
         $request->validate([
+            'tittle_id'  => 'nullable|integer',
             'atribut'    => 'required|string',
             'trailer'    => 'required|string',
             'max_tonase' => 'nullable|numeric|min:0.1',
@@ -202,9 +381,35 @@ class BreakBulkApiController extends Controller
             'no_so'      => 'nullable|string',
         ]);
 
+        $tittleId = $this->resolveTittleId($request);
         $cleanAttr = trim($request->atribut);
+
+        if ($tittleId) {
+            $otherScan = BreakBulkScan::where('atribut', $cleanAttr)
+                ->where('tittle_id', '!=', $tittleId)
+                ->first();
+            $otherBulk = !$otherScan
+                ? BreakBulk::where('atribut', $cleanAttr)
+                    ->where('tittle_id', '!=', $tittleId)
+                    ->first()
+                : null;
+            $otherRecord = $otherScan ?: $otherBulk;
+
+            if ($otherRecord) {
+                $otherTittleName = optional(BreakBulkTittle::find($otherRecord->tittle_id))->tittle ?? ('ID ' . $otherRecord->tittle_id);
+                return response()->json([
+                    'success'         => false,
+                    'in_other_tittle' => true,
+                    'other_tittle'    => $otherTittleName,
+                    'message'         => "Atribut {$cleanAttr} sudah berada di tittle \"{$otherTittleName}\". Tidak dapat discan di tittle ini.",
+                ], 422);
+            }
+        }
+
         $trailerNo = trim($request->trailer);
-        $breakBulkItem = BreakBulk::where('atribut', $cleanAttr)->first();
+        $breakBulkItem = BreakBulk::where('atribut', $cleanAttr)
+            ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+            ->first();
 
         $weight = $breakBulkItem && $breakBulkItem->weight > 0
             ? (float)$breakBulkItem->weight
@@ -218,18 +423,28 @@ class BreakBulkApiController extends Controller
             ? strtoupper(trim($request->no_so))
             : ($breakBulkItem ? $breakBulkItem->no_so : null);
 
-        $existingScan = BreakBulkScan::where('atribut', $cleanAttr)->first();
+        $existingScan = BreakBulkScan::where('atribut', $cleanAttr)
+            ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+            ->first();
 
         $maxTonase = $request->filled('max_tonase')
             ? (float) $request->max_tonase
-            : BreakBulkTrailer::where('trailer', $trailerNo)->value('max_tonase');
+            : BreakBulkTrailer::where('trailer', $trailerNo)
+                ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+                ->value('max_tonase');
 
         if ($maxTonase && (float) $maxTonase > 0) {
             $maxTonase = (float) $maxTonase;
             $maxWeightKg = $maxTonase * 1000;
 
-            $currentWeightKg = (float) BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+            $currentWeightKg = (float) BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittleId) {
+                    $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut');
+                    if ($tittleId) {
+                        $join->where('break_bulks.tittle_id', '=', $tittleId);
+                    }
+                })
                 ->where('break_bulk_scans.trailer', $trailerNo)
+                ->when($tittleId, fn ($q) => $q->where('break_bulk_scans.tittle_id', $tittleId))
                 ->selectRaw('COALESCE(SUM(COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0)), 0) as total_kg')
                 ->value('total_kg');
 
@@ -259,8 +474,12 @@ class BreakBulkApiController extends Controller
         }
 
         if ($request->filled('max_tonase')) {
+            $trailerKeys = ['trailer' => $trailerNo];
+            if ($tittleId) {
+                $trailerKeys['tittle_id'] = $tittleId;
+            }
             BreakBulkTrailer::updateOrCreate(
-                ['trailer' => $trailerNo],
+                $trailerKeys,
                 ['max_tonase' => (float) $request->max_tonase]
             );
         }
@@ -296,6 +515,7 @@ class BreakBulkApiController extends Controller
         }
 
         $scan = BreakBulkScan::create([
+            'tittle_id'  => $tittleId,
             'atribut'    => $cleanAttr,
             'trailer'    => trim($request->trailer),
             'weight'     => $weight,
@@ -329,9 +549,16 @@ class BreakBulkApiController extends Controller
      */
     public function scans(Request $request)
     {
-        $query = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $tittleId = $this->resolveTittleId($request);
+        $query = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittleId) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut');
+                if ($tittleId) {
+                    $join->where('break_bulks.tittle_id', '=', $tittleId);
+                }
+            })
             ->select(
                 'break_bulk_scans.id',
+                'break_bulk_scans.tittle_id',
                 'break_bulk_scans.atribut',
                 'break_bulk_scans.trailer',
                 DB::raw('COALESCE(NULLIF(break_bulks.weight, 0), break_bulk_scans.weight, 0) as weight'),
@@ -344,6 +571,7 @@ class BreakBulkApiController extends Controller
                 'break_bulk_scans.scanned_at',
                 'break_bulk_scans.created_at'
             )
+            ->when($tittleId, fn ($q) => $q->where('break_bulk_scans.tittle_id', $tittleId))
             ->orderBy('break_bulk_scans.id', 'desc');
 
         if ($request->filled('trailer')) {
@@ -393,9 +621,15 @@ class BreakBulkApiController extends Controller
     /**
      * Monitoring Tonase per Trailer
      */
-    public function tonase()
+    public function tonase(Request $request)
     {
-        $scans = BreakBulkScan::leftJoin('break_bulks', 'break_bulk_scans.atribut', '=', 'break_bulks.atribut')
+        $tittleId = $this->resolveTittleId($request);
+        $scans = BreakBulkScan::leftJoin('break_bulks', function ($join) use ($tittleId) {
+                $join->on('break_bulk_scans.atribut', '=', 'break_bulks.atribut');
+                if ($tittleId) {
+                    $join->where('break_bulks.tittle_id', '=', $tittleId);
+                }
+            })
             ->select(
                 'break_bulk_scans.id',
                 'break_bulk_scans.atribut',
@@ -409,6 +643,7 @@ class BreakBulkApiController extends Controller
                 'break_bulk_scans.scanned_by',
                 'break_bulk_scans.scanned_at'
             )
+            ->when($tittleId, fn ($q) => $q->where('break_bulk_scans.tittle_id', $tittleId))
             ->get();
 
         $scans->each(function ($item) {
@@ -418,7 +653,8 @@ class BreakBulkApiController extends Controller
         });
 
         $grouped = $scans->groupBy('trailer');
-        $trailerCaps = BreakBulkTrailer::pluck('max_tonase', 'trailer');
+        $trailerCaps = BreakBulkTrailer::when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+            ->pluck('max_tonase', 'trailer');
 
         $trailers = $grouped->map(function ($items, $trailerNo) use ($trailerCaps) {
             $totalWeight = (float) $items->sum('weight');

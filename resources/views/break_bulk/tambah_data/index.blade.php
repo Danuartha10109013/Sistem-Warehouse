@@ -1,6 +1,6 @@
 @extends('break_bulk.layout.V_template')
 
-@section('title', 'Tambah Data - Break Bulk')
+@section('title', 'Tambah Data - Break Bulk' . (!empty($tittleName) ? ' - ' . $tittleName : ''))
 
 @push('css')
 <style>
@@ -53,10 +53,10 @@
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
                 <div>
                     <h4 class="fw-bolder mb-1 fs-5 fs-md-4" style="color: #1e293b; letter-spacing: -0.5px;">
-                        <i class="fas fa-file-excel text-primary me-2"></i>Tambah Data Break Bulk
+                        <i class="fas fa-file-excel text-primary me-2"></i>Tambah Data Break Bulk{{ !empty($tittleName) ? ' - ' . $tittleName : '' }}
                     </h4>
                     <div class="text-muted" style="font-size: 13px;">
-                        Home <span class="mx-1">/</span> Setting Break Bulk <span class="mx-1">/</span> <span class="text-primary fw-semibold">Tambah Data</span>
+                        Home <span class="mx-1">/</span> Setting Break Bulk{{ !empty($tittleName) ? ' - ' . $tittleName : '' }} <span class="mx-1">/</span> <span class="text-primary fw-semibold">Tambah Data</span>
                     </div>
                 </div>
                 <div class="w-100 w-sm-auto">

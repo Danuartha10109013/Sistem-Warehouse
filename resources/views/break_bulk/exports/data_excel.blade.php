@@ -1,5 +1,12 @@
 <table>
     <thead>
+        @if(!empty($tittleName))
+        <tr>
+            <th colspan="6" style="font-size: 13pt; font-weight: bold; text-align: left; background-color: #f1f5f9; color: #1e293b; border: 1px solid #000000;">
+                DAFTAR DATA BREAK BULK - {{ $tittleName }}
+            </th>
+        </tr>
+        @endif
         <tr>
             <th style="background-color: #135b9f; color: #ffffff; font-weight: bold; text-align: center; border: 1px solid #000000;">NO</th>
             <th style="background-color: #135b9f; color: #ffffff; font-weight: bold; text-align: center; border: 1px solid #000000;">Atribut</th>

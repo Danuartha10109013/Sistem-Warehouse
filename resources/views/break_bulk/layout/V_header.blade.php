@@ -1,6 +1,14 @@
 <header class="app-header">
   <nav class="navbar navbar-expand-lg navbar-light">
     <ul class="navbar-nav align-items-center flex-row">
+      @if(View::hasSection('hide_sidebar'))
+      <li class="nav-item d-flex align-items-center">
+        <a href="{{ url('/welcome') }}" class="d-flex align-items-center gap-2 text-decoration-none">
+          <img src="{{ asset('template_v2/bahan_logo_v2/logobg-ic.png') }}" style="height: 36px; width: auto;" alt="Logo" />
+          <span class="fw-bolder" style="color: #135b9f; font-size: 16px; letter-spacing: 0.4px;">TATA METAL LESTARI</span>
+        </a>
+      </li>
+      @else
       <li class="nav-item d-block d-xl-none">
         <a class="nav-link sidebartoggler nav-icon-hover p-2" id="headerCollapse" href="javascript:void(0)">
           <i class="ti ti-menu-2 fs-6" style="font-size: 24px;"></i>
@@ -12,6 +20,7 @@
           <img src="{{ asset('template_v2/bahan_logo_v2/logobg-ic.png') }}" style="height: 32px; width: auto;" alt="Logo" />
         </a>
       </li>
+      @endif
     </ul>
     <div class="navbar-collapse justify-content-end px-0" id="navbarNav">
       <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end">

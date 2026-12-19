@@ -534,6 +534,14 @@
                </a>
             @endif
 
+            {{-- Download Aplikasi Mobile (Semua Role) --}}
+            <a href="{{ route('app-releases.index') }}" class="menu-item">
+               <div>
+                  <i class="mdi mdi-download"></i>
+                  <div class="menu-title">Download APK</div>
+               </div>
+            </a>
+
             {{-- Logout --}}
             <a href="{{ route('logout') }}" class="menu-item" id="logout-btn">
                <div>

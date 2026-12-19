@@ -164,9 +164,20 @@ Route::prefix('report-open-pack')->group(function () {
     Route::get('/', [\App\Http\Controllers\ReportOpenPackController::class, 'index'])->name('report-open-pack');
     Route::get('/export/{id}', [\App\Http\Controllers\ReportOpenPackController::class, 'exportPdf'])->name('report-open-pack.export');
 });
-Route::middleware([AutoLogout::class])->group(function () {
+    Route::middleware([AutoLogout::class])->group(function () {
 
     Route::get('/welcome', [LoginController::class, 'welcome'])->name('welcome');
+
+    // Modul Download & Manajemen Rilis Aplikasi Mobile (Wajib Login)
+    Route::prefix('download-aplikasi')->name('app-releases.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\AppReleaseController::class, 'index'])->name('index');
+        Route::get('/download/{id}', [\App\Http\Controllers\AppReleaseController::class, 'download'])->name('download');
+        Route::middleware(['superadmin'])->group(function () {
+            Route::post('/', [\App\Http\Controllers\AppReleaseController::class, 'store'])->name('store');
+            Route::patch('/{id}/activate', [\App\Http\Controllers\AppReleaseController::class, 'activate'])->name('activate');
+            Route::delete('/{id}', [\App\Http\Controllers\AppReleaseController::class, 'destroy'])->name('destroy');
+        });
+    });
 
     // Log Aktivitas Pengguna (Semua Role: Super Admin, Admin, Pegawai)
     Route::prefix('activity-log')->name('activity-log.')->group(function () {

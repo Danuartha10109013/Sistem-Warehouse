@@ -185,6 +185,7 @@ class BreakBulkController extends Controller
 
         $totalScans = $scans->count();
         $totalWeightScanned = $scans->sum('weight');
+        $tittleName = session('break_bulk_tittle') ?: optional(BreakBulkTittle::find($tittle))->tittle;
 
         return view('break_bulk.dashboard.index', compact(
             'scans',
@@ -193,7 +194,8 @@ class BreakBulkController extends Controller
             'lokasiOptions',
             'kapasitasOptions',
             'totalScans',
-            'totalWeightScanned'
+            'totalWeightScanned',
+            'tittleName'
         ));
     }
 
@@ -208,6 +210,29 @@ class BreakBulkController extends Controller
     {
         $tittle = $this->getActiveTittleId();
         $cleanAttr = trim($atribut);
+
+        $otherScan = BreakBulkScan::where('atribut', $cleanAttr)
+            ->when($tittle, fn ($q) => $q->where('tittle_id', '!=', $tittle))
+            ->first();
+        $otherBulk = !$otherScan
+            ? BreakBulk::where('atribut', $cleanAttr)
+                ->when($tittle, fn ($q) => $q->where('tittle_id', '!=', $tittle))
+                ->first()
+            : null;
+        $otherRecord = $otherScan ?: $otherBulk;
+
+        if ($otherRecord) {
+            $otherTittleName = optional(BreakBulkTittle::find($otherRecord->tittle_id))->tittle ?? ('ID ' . $otherRecord->tittle_id);
+            return response()->json([
+                'success'         => false,
+                'in_other_tittle' => true,
+                'other_tittle'    => $otherTittleName,
+                'exists'          => false,
+                'already_scanned' => false,
+                'message'         => "Atribut {$cleanAttr} sudah berada di tittle \"{$otherTittleName}\". Tidak dapat discan di tittle ini.",
+            ]);
+        }
+
         $item = BreakBulk::where('tittle_id', $tittle)->where('atribut', $cleanAttr)->first();
         $existingScan = BreakBulkScan::where('tittle_id', $tittle)->where('atribut', $cleanAttr)->first();
 
@@ -297,6 +322,26 @@ class BreakBulkController extends Controller
         }
 
         $cleanAttr  = trim($request->atribut);
+
+        // Blokir jika atribut sudah terdaftar di tittle lain
+        $otherScan = BreakBulkScan::where('atribut', $cleanAttr)
+            ->where('tittle_id', '!=', $tittle)
+            ->first();
+        $otherBulk = !$otherScan
+            ? BreakBulk::where('atribut', $cleanAttr)
+                ->where('tittle_id', '!=', $tittle)
+                ->first()
+            : null;
+        $otherRecord = $otherScan ?: $otherBulk;
+
+        if ($otherRecord) {
+            $otherTittleName = optional(BreakBulkTittle::find($otherRecord->tittle_id))->tittle ?? ('ID ' . $otherRecord->tittle_id);
+            return redirect()->back()->withInput()->with(
+                'error',
+                "Atribut {$cleanAttr} sudah berada di tittle \"{$otherTittleName}\". Tidak dapat discan di tittle ini."
+            );
+        }
+
         $trailerNo  = trim($request->trailer);
         $maxTonase  = (float)$request->max_tonase;
         $maxWeightKg = $maxTonase * 1000;
@@ -490,10 +535,12 @@ class BreakBulkController extends Controller
         $groupedScans = $scans->groupBy('trailer');
         $totalItems   = $scans->count();
         $totalWeight  = $scans->sum('weight');
+        $tittleName   = session('break_bulk_tittle') ?: optional(BreakBulkTittle::find($tittle))->tittle;
+        $safeTittle   = $tittleName ? '_' . trim(preg_replace('/[^A-Za-z0-9\-_]+/', '_', $tittleName), '_') : '';
 
-        $fileName = 'Hasil_Scan_Break_Bulk_' . date('Ymd_His') . '.xlsx';
+        $fileName = 'Hasil_Scan_Break_Bulk' . $safeTittle . '_' . date('Ymd_His') . '.xlsx';
 
-        return Excel::download(new BreakBulkScanExport($groupedScans, $totalItems, $totalWeight), $fileName);
+        return Excel::download(new BreakBulkScanExport($groupedScans, $totalItems, $totalWeight, $tittleName), $fileName);
     }
 
     // [TAG: HALAMAN TONASE] Halaman Perhitungan / Monitoring Tonase per Trailer
@@ -554,8 +601,9 @@ class BreakBulkController extends Controller
         $totalTrailer = $trailers->count();
         $totalKoil = $scans->count();
         $grandTotalWeight = $scans->sum('weight');
+        $tittleName = session('break_bulk_tittle') ?: optional(BreakBulkTittle::find($tittle))->tittle;
 
-        return view('break_bulk.tonase.index', compact('trailers', 'totalTrailer', 'totalKoil', 'grandTotalWeight'));
+        return view('break_bulk.tonase.index', compact('trailers', 'totalTrailer', 'totalKoil', 'grandTotalWeight', 'tittleName'));
     }
 
     // [TAG: HALAMAN TAMBAH DATA] Halaman Tambah & Import Data Excel
@@ -569,8 +617,9 @@ class BreakBulkController extends Controller
         $data = BreakBulk::where('tittle_id', $tittle)->orderBy('id', 'desc')->get();
         $totalItems = $data->count();
         $totalWeight = $data->sum('weight');
+        $tittleName = session('break_bulk_tittle') ?: optional(BreakBulkTittle::find($tittle))->tittle;
 
-        return view('break_bulk.tambah_data.index', compact('data', 'totalItems', 'totalWeight'));
+        return view('break_bulk.tambah_data.index', compact('data', 'totalItems', 'totalWeight', 'tittleName'));
     }
 
     // [TAG: IMPORT EXCEL] Proses Import File Excel
@@ -705,10 +754,12 @@ class BreakBulkController extends Controller
 
         $totalItems  = $data->count();
         $totalWeight = $data->sum('weight');
+        $tittleName  = session('break_bulk_tittle') ?: optional(BreakBulkTittle::find($tittle))->tittle;
+        $safeTittle  = $tittleName ? '_' . trim(preg_replace('/[^A-Za-z0-9\-_]+/', '_', $tittleName), '_') : '';
         $suffix      = $search !== '' ? '_Filter' : '';
-        $fileName    = 'Daftar_Data_Break_Bulk' . $suffix . '_' . date('Ymd_His') . '.xlsx';
+        $fileName    = 'Daftar_Data_Break_Bulk' . $safeTittle . $suffix . '_' . date('Ymd_His') . '.xlsx';
 
-        return Excel::download(new BreakBulkDataExport($data, $totalItems, $totalWeight, $search), $fileName);
+        return Excel::download(new BreakBulkDataExport($data, $totalItems, $totalWeight, $search, $tittleName), $fileName);
     }
 
     // [TAG: HALAMAN MASTER DATA] Master Data (Grouping, POD, Lokasi)

@@ -3,9 +3,15 @@
         <!-- Title & Metadata Header -->
         <tr>
             <td colspan="11" style="font-size: 14pt; font-weight: bold; text-align: left; background-color: #f1f5f9; color: #1e293b;">
-                PT TATA METAL LESTARI - LAPORAN HASIL SCAN BREAK BULK
+                PT TATA METAL LESTARI - LAPORAN HASIL SCAN BREAK BULK{{ !empty($tittleName) ? ' - ' . $tittleName : '' }}
             </td>
         </tr>
+        @if(!empty($tittleName))
+        <tr>
+            <td colspan="3" style="font-weight: bold;">Tittle</td>
+            <td colspan="8">{{ $tittleName }}</td>
+        </tr>
+        @endif
         <tr>
             <td colspan="3" style="font-weight: bold;">Waktu Export</td>
             <td colspan="8">{{ $exportedAt->format('d/m/Y H:i:s') }}</td>
