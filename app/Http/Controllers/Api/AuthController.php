@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppRelease;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -17,9 +18,10 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'login'    => 'required_without:username|string',
-            'username' => 'required_without:login|string',
-            'password' => 'required|string',
+            'login'       => 'required_without:username|string',
+            'username'    => 'required_without:login|string',
+            'password'    => 'required|string',
+            'app_version' => 'nullable|string|max:50',
         ]);
 
         if ($validator->fails()) {
@@ -28,6 +30,30 @@ class AuthController extends Controller
                 'message' => 'Input tidak valid',
                 'errors'  => $validator->errors(),
             ], 422);
+        }
+
+        // Cek versi aplikasi mobile terhadap rilis yang aktif di tabel app_releases
+        $hasAnyRelease = AppRelease::exists();
+        if ($hasAnyRelease) {
+            $appVersion = trim((string) $request->input('app_version', ''));
+            $isAllowed = $appVersion !== '' && AppRelease::where('version_name', $appVersion)
+                ->where('is_active', true)
+                ->exists();
+
+            if (!$isAllowed) {
+                $latest = AppRelease::where('is_active', true)
+                    ->orderByDesc('version_code')
+                    ->orderByDesc('id')
+                    ->first();
+
+                return response()->json([
+                    'success'        => false,
+                    'force_update'   => true,
+                    'message'        => 'Versi aplikasi Anda' . ($appVersion !== '' ? " (v{$appVersion})" : '') . ' sudah tidak didukung. Silakan update ke versi terbaru melalui browser.',
+                    'latest_version' => $latest?->version_name,
+                    'download_url'   => url('/download-aplikasi'),
+                ], 426);
+            }
         }
 
         $login = $request->input('login') ?? $request->input('username');

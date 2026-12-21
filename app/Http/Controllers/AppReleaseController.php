@@ -60,9 +60,6 @@ class AppReleaseController extends Controller
         $sha256 = file_exists($fullPath) ? hash_file('sha256', $fullPath) : null;
 
         $isActive = $request->boolean('is_active', true);
-        if ($isActive) {
-            AppRelease::query()->update(['is_active' => false]);
-        }
 
         AppRelease::create([
             'version_name'    => trim($request->version_name),
@@ -85,10 +82,11 @@ class AppReleaseController extends Controller
     public function activate($id)
     {
         $release = AppRelease::findOrFail($id);
-        AppRelease::query()->update(['is_active' => false]);
-        $release->update(['is_active' => true]);
+        $newStatus = !$release->is_active;
+        $release->update(['is_active' => $newStatus]);
 
-        return redirect()->route('app-releases.index')->with('success', 'Versi ' . $release->version_name . ' sekarang menjadi versi aktif.');
+        $label = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
+        return redirect()->route('app-releases.index')->with('success', 'Versi ' . $release->version_name . ' berhasil ' . $label . '.');
     }
 
     public function destroy($id)

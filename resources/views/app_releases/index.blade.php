@@ -26,19 +26,6 @@
         </div>
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-
     <!-- Versi Terbaru + QR Code -->
     <div class="card shadow-sm border-0 mb-4" style="border-radius: 14px;">
         <div class="card-body p-4">
@@ -122,7 +109,7 @@
                         @forelse($releases as $rel)
                         <tr>
                             <td class="ps-4">
-                                <strong>v{{ $rel->version_name }}</strong>
+                                <strong>{{ $rel->version_name }}</strong>
                                 <div class="text-muted" style="font-size: 12px;">Build {{ $rel->version_code }}</div>
                             </td>
                             <td>{{ $rel->formatted_size }}</td>
@@ -130,7 +117,7 @@
                                 @if($rel->is_active)
                                     <span class="badge bg-success">Aktif</span>
                                 @else
-                                    <span class="badge bg-secondary">Arsip</span>
+                                    <span class="badge bg-secondary">Nonaktif</span>
                                 @endif
                             </td>
                             <td>
@@ -148,16 +135,20 @@
                                     <a href="{{ route('app-releases.download', $rel->id) }}" class="btn btn-sm btn-outline-primary" title="Download">
                                         <i class="fas fa-download"></i>
                                     </a>
-                                    @if(!$rel->is_active)
-                                        <form action="{{ route('app-releases.activate', $rel->id) }}" method="POST">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit" class="btn btn-sm btn-outline-success" title="Jadikan Versi Aktif">
+                                    <form action="{{ route('app-releases.activate', $rel->id) }}" method="POST">
+                                        @csrf
+                                        @method('PATCH')
+                                        @if($rel->is_active)
+                                            <button type="submit" class="btn btn-sm btn-outline-warning" title="Nonaktifkan Versi">
+                                                <i class="fas fa-ban"></i>
+                                            </button>
+                                        @else
+                                            <button type="submit" class="btn btn-sm btn-outline-success" title="Aktifkan Versi">
                                                 <i class="fas fa-check"></i>
                                             </button>
-                                        </form>
-                                    @endif
-                                    <form action="{{ route('app-releases.destroy', $rel->id) }}" method="POST" onsubmit="return confirm('Hapus rilis v{{ $rel->version_name }}?');">
+                                        @endif
+                                    </form>
+                                    <form action="{{ route('app-releases.destroy', $rel->id) }}" method="POST" onsubmit="return confirm('Hapus rilis {{ $rel->version_name }}?');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
@@ -196,10 +187,12 @@
                         <div class="col-6">
                             <label class="form-label fw-semibold">Version Name <span class="text-danger">*</span></label>
                             <input type="text" name="version_name" class="form-control" placeholder="1.0.1" required>
+                            <div class="form-text" style="font-size: 11px;">Tanpa huruf <code>v</code>. Contoh: <code>1.0.1</code> (angka sebelum <code>+</code> di <code>pubspec.yaml</code>).</div>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-semibold">Version Code <span class="text-danger">*</span></label>
                             <input type="number" name="version_code" class="form-control" min="1" placeholder="2" required>
+                            <div class="form-text" style="font-size: 11px;">Angka bulat naik terus. Contoh: <code>2</code> (angka setelah <code>+</code> di <code>pubspec.yaml</code>).</div>
                         </div>
                     </div>
                     <div class="mb-3">

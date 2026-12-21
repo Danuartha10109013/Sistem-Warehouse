@@ -545,7 +545,15 @@ class MobileSyncEventApiController extends Controller
         $cleanAttr = trim($payload['atribut'] ?? $event->aggregate_id);
 
         if ($event->event_type === 'BREAK_BULK_SCANNED') {
-            $breakBulkItem = BreakBulk::where('atribut', $cleanAttr)->first();
+            $tittleId = !empty($payload['tittle_id']) ? (int) $payload['tittle_id'] : null;
+
+            $breakBulkItem = BreakBulk::where('atribut', $cleanAttr)
+                ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+                ->first();
+
+            if (!$tittleId && $breakBulkItem && !empty($breakBulkItem->tittle_id)) {
+                $tittleId = (int) $breakBulkItem->tittle_id;
+            }
 
             $weight = $breakBulkItem && $breakBulkItem->weight > 0
                 ? (float) $breakBulkItem->weight
@@ -564,10 +572,12 @@ class MobileSyncEventApiController extends Controller
             $pod = strtoupper(trim($payload['pod'] ?? 'HOUSTON'));
             $lokasi = strtoupper(trim($payload['lokasi'] ?? 'TB-1'));
 
-            $existingScan = BreakBulkScan::where('atribut', $cleanAttr)->first();
+            $existingScan = BreakBulkScan::where('atribut', $cleanAttr)
+                ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+                ->first();
 
             if ($existingScan) {
-                $existingScan->update([
+                $updateScanData = [
                     'trailer' => $trailer,
                     'weight' => $weight > 0 ? $weight : $existingScan->weight,
                     'product' => ($product && $product !== 'Menunggu Import') ? $product : $existingScan->product,
@@ -577,9 +587,14 @@ class MobileSyncEventApiController extends Controller
                     'lokasi' => $lokasi,
                     'scanned_by' => $userName,
                     'scanned_at' => $clientTime,
-                ]);
+                ];
+                if (empty($existingScan->tittle_id) && $tittleId) {
+                    $updateScanData['tittle_id'] = $tittleId;
+                }
+                $existingScan->update($updateScanData);
             } else {
                 BreakBulkScan::create([
+                    'tittle_id' => $tittleId,
                     'atribut' => $cleanAttr,
                     'trailer' => $trailer,
                     'weight' => $weight,
@@ -605,8 +620,13 @@ class MobileSyncEventApiController extends Controller
                 $breakBulkItem->update($updateData);
             }
         } elseif ($event->event_type === 'BREAK_BULK_DELETED') {
-            BreakBulkScan::where('atribut', $cleanAttr)->delete();
-            BreakBulk::where('atribut', $cleanAttr)->update([
+            $tittleId = !empty($payload['tittle_id']) ? (int) $payload['tittle_id'] : null;
+            BreakBulkScan::where('atribut', $cleanAttr)
+                ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+                ->delete();
+            BreakBulk::where('atribut', $cleanAttr)
+                ->when($tittleId, fn ($q) => $q->where('tittle_id', $tittleId))
+                ->update([
                 'status' => 'pending',
                 'scanned_at' => null,
                 'scanned_by' => null,
