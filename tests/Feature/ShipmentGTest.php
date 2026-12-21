@@ -99,6 +99,7 @@ class ShipmentGTest extends TestCase
             $this->get(route("$prefix-edit", $item->id))->assertOk()->assertSee('CUSTOMER AWAL');
             $this->put(route("$prefix-update", $item->id), array_merge($this->input(), ['customer' => 'CUSTOMER BARU']))->assertSessionHasNoErrors();
             $this->assertSame('CUSTOMER BARU', $item->fresh()->customer);
+            $this->get(route("$prefix-show", $item->id))->assertOk()->assertSeeInOrder(['Attribute', 'Customer', 'Aksi'])->assertSee('CUSTOMER BARU');
             $this->get(route("$prefix-printone", $item->id))->assertOk()->assertSee('CUSTOMER BARU');
         }
     }
