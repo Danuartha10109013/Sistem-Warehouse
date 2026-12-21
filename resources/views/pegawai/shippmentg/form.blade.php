@@ -15,6 +15,9 @@
                 @endif
             </div>
         @endforeach
+        <div class="mb-3"><label for="customer">Customer</label>
+            <input class="form-control" id="customer" name="customer" maxlength="255" value="{{ old('customer', $shipment->customer) }}">
+        </div>
         <button class="btn btn-primary w-100" type="submit">Simpan</button>
     </form>
 </div></div>

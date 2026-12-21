@@ -87,6 +87,22 @@ class ShipmentGTest extends TestCase
         $this->get(route('Ship-Mark.admin.shipment-g-printone', $item->id))->assertOk()->assertSee('CUSTOMER SATU')->assertDontSee('CUSTOMER DUA');
     }
 
+    public function test_both_roles_can_create_and_edit_customer_manually(): void
+    {
+        foreach (['admin' => 0, 'pegawai' => 1] as $role => $number) {
+            $this->signIn($number);
+            $prefix = "Ship-Mark.$role.shipment-g";
+            $this->get(route("$prefix-add"))->assertOk()->assertSee('name="customer"', false);
+            $this->post(route("$prefix-store"), array_merge($this->input(), ['customer' => 'CUSTOMER AWAL']))->assertSessionHasNoErrors();
+            $item = ShipG::latest('id')->firstOrFail();
+            $this->assertSame('CUSTOMER AWAL', $item->customer);
+            $this->get(route("$prefix-edit", $item->id))->assertOk()->assertSee('CUSTOMER AWAL');
+            $this->put(route("$prefix-update", $item->id), array_merge($this->input(), ['customer' => 'CUSTOMER BARU']))->assertSessionHasNoErrors();
+            $this->assertSame('CUSTOMER BARU', $item->fresh()->customer);
+            $this->get(route("$prefix-printone", $item->id))->assertOk()->assertSee('CUSTOMER BARU');
+        }
+    }
+
     public function test_group_print_and_single_print_show_correct_data(): void
     {
         $this->signIn(0);
