@@ -10,11 +10,11 @@ class ShippmentGTemplate implements FromArray, WithColumnFormatting
 {
     public function array(): array
     {
-        return [['unicode', 'pod', 'spec', 'size', 'heat no', 'Attribute', 'so']];
+        return [['unicode', 'pod', 'spec', 'size', 'heat no', 'Attribute', 'so', 'customer']];
     }
 
     public function columnFormats(): array
     {
-        return array_fill_keys(['A', 'B', 'C', 'D', 'E', 'F', 'G'], NumberFormat::FORMAT_TEXT);
+        return array_fill_keys(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], NumberFormat::FORMAT_TEXT);
     }
 }

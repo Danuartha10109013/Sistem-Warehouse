@@ -15,7 +15,7 @@
         .details { height: calc(100% - 1.05cm); display: flex; flex-direction: column; justify-content: space-between; padding: .13cm .16cm .25cm; font-size: 18px; }
         .details > div { overflow-wrap: anywhere; }
         .details--long { font-size: 11px; }
-        .code { display: flex; justify-content: flex-end; text-align: right; margin-right: calc(20px - 1.1cm); overflow-wrap: anywhere; }
+        .code { display: flex; justify-content: flex-end; text-align: right; margin-right: calc(20px - 0.3cm); overflow-wrap: anywhere; }
     </style>
 </head>
 <body>
@@ -29,11 +29,11 @@
                     <div class="spec">{{ $item->spec }}</div>
                     <div class="size">{{ $item->size }}</div>
                     <div class="heat-no">{{ $item->getAttribute('heat no') }}</div>
-                    <div>PT TATAMETAL LESTARI</div>
+                    <div>{{ trim($item->customer ?? '') !== '' ? $item->customer : 'PT TATAMETAL LESTARI' }}</div>
                     <div>MADE IN INDONESIA</div>
                 </div>
             </div>
-            <small class="code">{{ $item->getAttribute('Attribute') }} | {{ $item->so }}</small>
+            <small class="code" >{{ $item->getAttribute('Attribute') }} | {{ $item->so }}</small>
         </div>
     @endforeach
 </body>

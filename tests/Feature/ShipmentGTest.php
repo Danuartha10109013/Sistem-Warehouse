@@ -20,6 +20,7 @@ class ShipmentGTest extends TestCase
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'session.driver' => 'array']);
         DB::purge('sqlite');
         (require database_path('migrations/2026_12_16_000001_create_shippmentg_table.php'))->up();
+        (require database_path('migrations/2026_12_21_000001_add_customer_to_shippmentg_table.php'))->up();
         $this->withoutMiddleware(RunScheduler::class);
     }
 
@@ -64,13 +65,26 @@ class ShipmentGTest extends TestCase
         $response = $this->get(route('Ship-Mark.admin.shipment-g-template'));
         $response->assertOk()->assertDownload('ShippmentG.xlsx');
         $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname());
-        $this->assertSame($headers, $sheet->getActiveSheet()->rangeToArray('A1:G1')[0]);
+        $this->assertSame([...$headers, 'customer'], $sheet->getActiveSheet()->rangeToArray('A1:H1')[0]);
         $sheet->disconnectWorksheets();
         $row = ['HP00038095', 'VCR BC', 'NEXIUM STEEL', 'SIZE', 'SK19610', 'SOX26-26045-1', 'CL001'];
         $this->post(route('Ship-Mark.admin.shipment-g-import'), ['file' => $this->excel([$headers, $row])])->assertSessionHasNoErrors();
         $this->assertSame('SK19610', ShipG::firstOrFail()->getAttribute('heat no'));
         $this->post(route('Ship-Mark.admin.shipment-g-import'), ['file' => $this->excel([$headers, $row, ['', 'POD', '', '', '', '', '']])])->assertSessionHasErrors('file');
         $this->assertSame(1, ShipG::count());
+    }
+
+    public function test_excel_customer_is_saved_and_printed_for_each_item(): void
+    {
+        $this->signIn(0);
+        $headers = ['unicode', 'pod', 'spec', 'size', 'heat no', 'Attribute', 'so', 'customer'];
+        $row = ['COIL-1', 'POD', 'SPEC', 'SIZE', 'HEAT', 'ATTR', 'SO-1', 'CUSTOMER SATU'];
+        $other = ['COIL-2', 'POD', 'SPEC', 'SIZE', 'HEAT', 'ATTR2', 'SO-1', 'CUSTOMER DUA'];
+        $this->post(route('Ship-Mark.admin.shipment-g-import'), ['file' => $this->excel([$headers, $row, $other])])->assertSessionHasNoErrors();
+        $item = ShipG::where('unicode', 'COIL-1')->firstOrFail();
+        $this->assertSame('CUSTOMER SATU', $item->customer);
+        $this->get(route('Ship-Mark.admin.shipment-g-print', $item->id))->assertOk()->assertSee('CUSTOMER SATU')->assertSee('CUSTOMER DUA');
+        $this->get(route('Ship-Mark.admin.shipment-g-printone', $item->id))->assertOk()->assertSee('CUSTOMER SATU')->assertDontSee('CUSTOMER DUA');
     }
 
     public function test_group_print_and_single_print_show_correct_data(): void
