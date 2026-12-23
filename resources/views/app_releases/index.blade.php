@@ -199,13 +199,9 @@
                         <label class="form-label fw-semibold">Changelog</label>
                         <textarea name="changelog" class="form-control" rows="3" placeholder="Perbaikan bug & penambahan fitur..."></textarea>
                     </div>
-                    <div class="form-check mb-2">
+                    <div class="form-check">
                         <input class="form-check-input" type="checkbox" name="is_active" value="1" id="chkActive" checked>
                         <label class="form-check-label" for="chkActive">Jadikan versi aktif (terbaru)</label>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="is_force_update" value="1" id="chkForce">
-                        <label class="form-check-label" for="chkForce">Wajib update (Force Update)</label>
                     </div>
                 </div>
                 <div class="modal-footer">

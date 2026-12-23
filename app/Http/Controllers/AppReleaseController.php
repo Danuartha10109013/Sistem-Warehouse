@@ -119,8 +119,20 @@ class AppReleaseController extends Controller
         ]);
     }
 
-    public function latestApi()
+    public function latestApi(Request $request)
     {
+        $clientVersionCode = $request->query('version_code');
+        $isBlocked = false;
+
+        if ($clientVersionCode !== null && is_numeric($clientVersionCode)) {
+            $clientRelease = AppRelease::where('version_code', (int) $clientVersionCode)
+                ->orderByDesc('id')
+                ->first();
+            if ($clientRelease && !$clientRelease->is_active) {
+                $isBlocked = true;
+            }
+        }
+
         $latest = AppRelease::where('is_active', true)
             ->orderByDesc('version_code')
             ->orderByDesc('id')
@@ -128,9 +140,20 @@ class AppReleaseController extends Controller
 
         if (!$latest) {
             return response()->json([
-                'success' => false,
-                'message' => 'Belum ada rilis aplikasi aktif.',
-            ], 404);
+                'success' => $isBlocked,
+                'message' => $isBlocked
+                    ? 'Versi aplikasi Anda sudah dinonaktifkan.'
+                    : 'Belum ada rilis aplikasi aktif.',
+                'data' => $isBlocked ? [
+                    'version_code'    => (int) $clientVersionCode,
+                    'version_name'    => '',
+                    'changelog'       => 'Versi aplikasi ini sudah dinonaktifkan oleh admin.',
+                    'is_force_update' => true,
+                    'is_blocked'      => true,
+                    'download_url'    => '',
+                    'formatted_size'  => '',
+                ] : null,
+            ], $isBlocked ? 200 : 404);
         }
 
         return response()->json([
@@ -144,7 +167,8 @@ class AppReleaseController extends Controller
                 'formatted_size'  => $latest->formatted_size,
                 'sha256'          => $latest->sha256,
                 'changelog'       => $latest->changelog,
-                'is_force_update' => $latest->is_force_update,
+                'is_force_update' => $latest->is_force_update || $isBlocked,
+                'is_blocked'      => $isBlocked,
                 'download_count'  => $latest->download_count,
                 'download_url'    => route('app-releases.download', $latest->id),
                 'released_at'     => optional($latest->created_at)->toIso8601String(),
