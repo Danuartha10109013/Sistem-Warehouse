@@ -26,6 +26,7 @@ class ShippmentG extends Controller
             'heat_no' => ['required', 'string', 'max:255'],
             'Attribute' => ['required', 'string', 'max:255'],
             'so' => ['required', 'string', 'max:255'],
+            'customer' => ['nullable', 'string', 'max:255'],
         ]);
         $data['heat no'] = $data['heat_no'];
         unset($data['heat_no']);

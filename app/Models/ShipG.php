@@ -11,5 +11,5 @@ class ShipG extends Model
 
     protected $table = 'shippmentg';
 
-    protected $fillable = ['unicode', 'pod', 'spec', 'size', 'heat no', 'Attribute', 'so'];
+    protected $fillable = ['unicode', 'pod', 'spec', 'size', 'heat no', 'Attribute', 'so', 'customer'];
 }
