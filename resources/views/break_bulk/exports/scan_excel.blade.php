@@ -78,7 +78,7 @@
 
                     @if($idx === 0)
                         <td rowspan="{{ $trailerRowCount }}" style="text-align: center; vertical-align: middle; font-weight: bold; font-size: 11pt; background-color: #e0f2fe; color: #0369a1; border: 1px solid #000000;">
-                            {{ number_format($trailerTotalTon, 2, '.', ',') }} Ton
+                            {{ number_format($trailerTotalWeightKg, 2, '.', ',') }} kg
                         </td>
                     @endif
                 </tr>
@@ -102,7 +102,7 @@
                 </td>
                 <td colspan="4" style="background-color: #1e3a8a; border: 1px solid #000000;"></td>
                 <td style="background-color: #0284c7; color: #ffffff; font-weight: bold; text-align: center; vertical-align: middle; font-size: 11pt; border: 1px solid #000000;">
-                    {{ number_format($totalWeight / 1000, 2, '.', ',') }} Ton
+                    {{ number_format($totalWeight, 2, '.', ',') }} kg
                 </td>
             </tr>
         @endif

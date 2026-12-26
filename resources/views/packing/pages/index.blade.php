@@ -958,14 +958,43 @@
             if (packingChartInstance) packingChartInstance.destroy();
             if (packingTotalChartInstance) packingTotalChartInstance.destroy();
 
+            const barValueLabelPlugin = {
+                id: 'barValueLabelPlugin',
+                afterDatasetsDraw(chart, args, pluginOptions) {
+                    const { ctx: chartCtx } = chart;
+                    const fontSize = (pluginOptions && pluginOptions.fontSize) || 10;
+                    chartCtx.save();
+                    chartCtx.font = `600 ${fontSize}px sans-serif`;
+                    chartCtx.fillStyle = '#1e293b';
+                    chartCtx.textAlign = 'center';
+                    chartCtx.textBaseline = 'bottom';
+
+                    chart.data.datasets.forEach((dataset, datasetIndex) => {
+                        const meta = chart.getDatasetMeta(datasetIndex);
+                        if (meta.hidden) return;
+                        meta.data.forEach((bar, index) => {
+                            const value = Number(dataset.data[index] || 0);
+                            if (value <= 0) return;
+                            chartCtx.fillText(value, bar.x, bar.y - 3);
+                        });
+                    });
+
+                    chartCtx.restore();
+                }
+            };
+
             packingChartInstance = new Chart(ctx, {
                 type: 'bar',
                 data: { labels, datasets },
+                plugins: [barValueLabelPlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { position: 'top' } },
-                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                    plugins: {
+                        legend: { position: 'top' },
+                        barValueLabelPlugin: { fontSize: 9 }
+                    },
+                    scales: { y: { beginAtZero: true, grace: '12%', ticks: { precision: 0 } } }
                 }
             });
 
@@ -982,11 +1011,15 @@
                         }
                     ]
                 },
+                plugins: [barValueLabelPlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { position: 'top' } },
-                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                    plugins: {
+                        legend: { position: 'top' },
+                        barValueLabelPlugin: { fontSize: 10 }
+                    },
+                    scales: { y: { beginAtZero: true, grace: '12%', ticks: { precision: 0 } } }
                 }
             });
         }
